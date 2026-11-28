@@ -10,7 +10,19 @@
  *   - 'mist'       : Smooth atmospheric continuous-tone painting
  */
 
-export type DioramaStyle = 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist';
+import {
+  MEDIA_FPS,
+  MEDIA_WORK_SIZE,
+  applyEtching,
+  applyWoodblock,
+  drawEtchingPlate,
+  drawPointillist,
+  drawSeal,
+  isMediaStyle,
+  type MediaStyle,
+} from './media';
+
+export type DioramaStyle = 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
 export type DioramaWeather = 'twilight' | 'drizzle';
 export type DioramaTheme = 'dark' | 'light';
 
@@ -1233,10 +1245,11 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   const assetsCache: Record<string, SceneAssets> = {};
   function getAssets(style: DioramaStyle, theme: DioramaTheme): SceneAssets {
     const tier = style === 'pixel' ? 'low' : style === 'oil' || style === 'watercolor' ? 'paint' : 'mid';
-    const key = `${tier}:${theme}`;
+    const [W, H] = isMediaStyle(style)
+      ? MEDIA_WORK_SIZE[style]
+      : tier === 'low' ? [448, 162] : tier === 'paint' ? [480, 172] : [640, 230];
+    const key = `${W}x${H}:${theme}`;
     if (!assetsCache[key]) {
-      const W = tier === 'low' ? 448 : tier === 'paint' ? 480 : 640;
-      const H = tier === 'low' ? 162 : tier === 'paint' ? 172 : 230;
       assetsCache[key] = createSceneAssets(W, H, theme);
     }
     return assetsCache[key];
@@ -1733,6 +1746,12 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       workCtx.fillStyle = wash;
       workCtx.fillRect(0, 0, W, H);
       workCtx.restore();
+    } else if (state.style === 'woodblock' || state.style === 'etching') {
+      const srcImg = workCtx.getImageData(0, 0, W, H);
+      const dstImg = A.scratchImage;
+      const apply = state.style === 'woodblock' ? applyWoodblock : applyEtching;
+      apply(srcImg.data, dstImg.data, W, H, horizonY, isLight);
+      workCtx.putImageData(dstImg, 0, 0);
     } else if (state.style === 'riso' || state.style === 'pixel') {
       const img = workCtx.getImageData(0, 0, W, H);
       const data = img.data;
@@ -1785,20 +1804,46 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       drawY = 0;
     }
 
+    if (state.style === 'etching') {
+      const dpr = cw / Math.max(1, outCanvas.clientWidth);
+      drawEtchingPlate(outCtx, A.workCanvas, cw, ch, dpr, isLight, state.focalX, state.focalY);
+      frameIndex++;
+      return;
+    }
+
     outCtx.save();
     outCtx.fillStyle = isLight ? ANDMAREK_TOKENS.lightParchment : ANDMAREK_TOKENS.raisinBlack;
     outCtx.fillRect(0, 0, cw, ch);
 
     outCtx.imageSmoothingEnabled = state.style !== 'pixel';
     outCtx.imageSmoothingQuality = 'high';
-    outCtx.drawImage(A.workCanvas, drawX, drawY, drawW, drawH);
+    if (state.style === 'pointillist') {
+      const src = workCtx.getImageData(0, 0, W, H).data;
+      drawPointillist(outCtx, src, W, H, drawX, drawY, drawW, drawH, cw, ch, isLight);
+    } else {
+      outCtx.drawImage(A.workCanvas, drawX, drawY, drawW, drawH);
+    }
+    if (state.style === 'woodblock') {
+      const s = Math.max(14, Math.round(ch * 0.07));
+      drawSeal(outCtx, cw - s * 1.5, Math.min(ch * 0.7, drawY + drawH * 0.7), s);
+    }
 
     outCtx.globalCompositeOperation = 'screen';
     outCtx.imageSmoothingEnabled = true;
     const hasFilter = typeof outCtx.filter === 'string';
     const bloomScale =
-      (state.style === 'watercolor' ? 0.72 : state.style === 'oil' ? 0.88 : 1.0) * (isLight ? 0.65 : 1.0);
-    if (hasFilter) {
+      (state.style === 'watercolor'
+        ? 0.72
+        : state.style === 'oil'
+          ? 0.88
+          : state.style === 'woodblock'
+            ? 0
+            : state.style === 'pointillist'
+              ? 0.45
+              : 1.0) * (isLight ? 0.65 : 1.0);
+    if (bloomScale === 0) {
+      // Flat prints have no bloom.
+    } else if (hasFilter) {
       outCtx.filter = `blur(${Math.max(4, Math.round(cw * 0.007))}px)`;
       outCtx.globalAlpha = 0.50 * bloomScale;
       outCtx.drawImage(A.glowCanvas, drawX, drawY, drawW, drawH);
@@ -1872,7 +1917,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     outCtx.fillStyle = edgeGrad;
     outCtx.fillRect(0, ch * 0.76, cw, ch * 0.24);
 
-    if (state.style !== 'oil' && state.style !== 'watercolor') {
+    if (state.style !== 'oil' && state.style !== 'watercolor' && !isMediaStyle(state.style)) {
       const grainFrame = grainFrames[Math.floor(frameIndex / 3) % grainFrames.length];
       outCtx.globalCompositeOperation = 'overlay';
       outCtx.globalAlpha = state.style === 'riso' ? 0.20 : state.style === 'pixel' ? 0.14 : 0.16;
@@ -1893,7 +1938,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       return;
     }
 
-    const effectiveFps = isCompactMobile ? Math.min(state.fps, 24) : state.fps;
+    const styleFps = isMediaStyle(state.style) ? Math.min(state.fps, MEDIA_FPS[state.style]) : state.fps;
+    const effectiveFps = isCompactMobile ? Math.min(styleFps, 24) : styleFps;
     const interval = 1000 / effectiveFps;
     if (!lastFrameMs) {
       lastFrameMs = nowMs;
