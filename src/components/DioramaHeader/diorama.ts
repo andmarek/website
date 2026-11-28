@@ -13,14 +13,12 @@
 import {
   MEDIA_FPS,
   MEDIA_WORK_SIZE,
-  applyEtching,
-  applyWoodblock,
-  drawEtchingPlate,
   drawPointillist,
-  drawSeal,
   isMediaStyle,
   type MediaStyle,
 } from './media';
+import { drawWoodblock } from './woodblock';
+import { drawEngraving } from './engraving';
 
 export type DioramaStyle = 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
 export type DioramaWeather = 'twilight' | 'drizzle';
@@ -1234,6 +1232,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   };
 
   const outCtx = outCanvas.getContext('2d', { alpha: false })!;
+  const paintSource = document.createElement('canvas');
+  const paintSourceCtx = paintSource.getContext('2d', { willReadFrequently: true })!;
   const darkLut = buildPaletteLUT(RISO_DARK_PALETTE_HEX);
   const lightLut = buildPaletteLUT(RISO_LIGHT_PALETTE_HEX);
   const grainFrames = buildGrainFrames(260, 110, 6);
@@ -1284,6 +1284,32 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   function renderFrame(tSec: number): void {
     resizeOutCanvas();
     if (!outCanvas.width || !outCanvas.height) return;
+
+    if (state.style === 'pointillist') {
+      // Paint from a small, plain copy of the woodblock composition.
+      const dpr = outCanvas.width / Math.max(1, outCanvas.clientWidth);
+      const sw = Math.max(1, Math.round(outCanvas.width / 3));
+      const sh = Math.max(1, Math.round(outCanvas.height / 3));
+      if (paintSource.width !== sw || paintSource.height !== sh) {
+        paintSource.width = sw;
+        paintSource.height = sh;
+      }
+      const u = (tSec % LOOP_DURATION) / LOOP_DURATION;
+      drawWoodblock(paintSourceCtx, sw, sh, u, state.theme === 'light', isCompactMobile, dpr / 3, true);
+      const src = paintSourceCtx.getImageData(0, 0, sw, sh).data;
+      drawPointillist(outCtx, src, sw, sh, 0, 0, outCanvas.width, outCanvas.height, outCanvas.width, outCanvas.height, state.theme === 'light');
+      frameIndex++;
+      return;
+    }
+
+    if (state.style === 'woodblock' || state.style === 'etching') {
+      const dpr = outCanvas.width / Math.max(1, outCanvas.clientWidth);
+      const u = (tSec % LOOP_DURATION) / LOOP_DURATION;
+      const draw = state.style === 'woodblock' ? drawWoodblock : drawEngraving;
+      draw(outCtx, outCanvas.width, outCanvas.height, u, state.theme === 'light', isCompactMobile, dpr);
+      frameIndex++;
+      return;
+    }
 
     const isLight = state.theme === 'light';
     const A = getAssets(state.style, state.theme);
@@ -1746,12 +1772,6 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       workCtx.fillStyle = wash;
       workCtx.fillRect(0, 0, W, H);
       workCtx.restore();
-    } else if (state.style === 'woodblock' || state.style === 'etching') {
-      const srcImg = workCtx.getImageData(0, 0, W, H);
-      const dstImg = A.scratchImage;
-      const apply = state.style === 'woodblock' ? applyWoodblock : applyEtching;
-      apply(srcImg.data, dstImg.data, W, H, horizonY, isLight);
-      workCtx.putImageData(dstImg, 0, 0);
     } else if (state.style === 'riso' || state.style === 'pixel') {
       const img = workCtx.getImageData(0, 0, W, H);
       const data = img.data;
@@ -1804,29 +1824,13 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       drawY = 0;
     }
 
-    if (state.style === 'etching') {
-      const dpr = cw / Math.max(1, outCanvas.clientWidth);
-      drawEtchingPlate(outCtx, A.workCanvas, cw, ch, dpr, isLight, state.focalX, state.focalY);
-      frameIndex++;
-      return;
-    }
-
     outCtx.save();
     outCtx.fillStyle = isLight ? ANDMAREK_TOKENS.lightParchment : ANDMAREK_TOKENS.raisinBlack;
     outCtx.fillRect(0, 0, cw, ch);
 
     outCtx.imageSmoothingEnabled = state.style !== 'pixel';
     outCtx.imageSmoothingQuality = 'high';
-    if (state.style === 'pointillist') {
-      const src = workCtx.getImageData(0, 0, W, H).data;
-      drawPointillist(outCtx, src, W, H, drawX, drawY, drawW, drawH, cw, ch, isLight);
-    } else {
-      outCtx.drawImage(A.workCanvas, drawX, drawY, drawW, drawH);
-    }
-    if (state.style === 'woodblock') {
-      const s = Math.max(14, Math.round(ch * 0.07));
-      drawSeal(outCtx, cw - s * 1.5, Math.min(ch * 0.7, drawY + drawH * 0.7), s);
-    }
+    outCtx.drawImage(A.workCanvas, drawX, drawY, drawW, drawH);
 
     outCtx.globalCompositeOperation = 'screen';
     outCtx.imageSmoothingEnabled = true;
@@ -1836,14 +1840,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         ? 0.72
         : state.style === 'oil'
           ? 0.88
-          : state.style === 'woodblock'
-            ? 0
-            : state.style === 'pointillist'
-              ? 0.45
-              : 1.0) * (isLight ? 0.65 : 1.0);
-    if (bloomScale === 0) {
-      // Flat prints have no bloom.
-    } else if (hasFilter) {
+          : 1.0) * (isLight ? 0.65 : 1.0);
+    if (hasFilter) {
       outCtx.filter = `blur(${Math.max(4, Math.round(cw * 0.007))}px)`;
       outCtx.globalAlpha = 0.50 * bloomScale;
       outCtx.drawImage(A.glowCanvas, drawX, drawY, drawW, drawH);
