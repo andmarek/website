@@ -11,6 +11,7 @@ import {
 } from './diorama';
 
 const STYLE_LABELS: Record<DioramaStyle, string> = {
+  alki: 'Alki',
   woodblock: 'Woodblock',
   etching: 'Engraving',
   pointillist: 'Divisionist',

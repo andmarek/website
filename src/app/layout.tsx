@@ -37,7 +37,7 @@ export default function RootLayout({
       </head>
       <body className={`${GeistSans.className} antialiased bg-raisin-black`}>
         <ThemeProvider>
-          <DioramaHeader homeOnly showStyleSwitcher style="woodblock" />
+          <DioramaHeader homeOnly showStyleSwitcher style="alki" />
           <NavBar />
           {children}
           <Analytics />
