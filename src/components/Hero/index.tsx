@@ -11,7 +11,7 @@ export default function Hero({ onUpdateLoadState }: { onUpdateLoadState: (state:
   };
 
   return (
-    <div className="text-champagne-pink flex flex-col items-center px-6 py-12 sm:px-10 sm:py-20 md:px-20 md:py-28">
+    <div className="text-champagne-pink flex flex-col items-center px-6 py-8 sm:px-10 sm:py-12 md:px-20 md:py-16">
       <div className={`transition-opacity duration-1000 ease-in-out w-full max-w-4xl flex flex-col sm:flex-row items-center gap-10 sm:gap-16 justify-center ${loaded ? 'opacity-100' : 'opacity-0'}`}>
         <div id="intro" className="text-center sm:text-left">
           <p className="text-lg sm:text-xl text-cinereous tracking-tight">Hello, I&apos;m</p>

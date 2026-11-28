@@ -1,5 +1,6 @@
 import './globals.css'
 import type { Metadata } from 'next'
+import DioramaHeader from "../components/DioramaHeader";
 import NavBar from "../components/NavBar";
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
@@ -20,7 +21,8 @@ export default function RootLayout({
       <head>
         <title>andmarek</title>
       </head>
-      <body className={`${GeistSans.className} antialiased`}>
+      <body className={`${GeistSans.className} antialiased bg-raisin-black`}>
+        <DioramaHeader homeOnly />
         <NavBar />
         {children}
         <Analytics />
