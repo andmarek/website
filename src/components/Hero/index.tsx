@@ -15,7 +15,7 @@ export default function Hero(): React.JSX.Element {
     <section className="text-champagne-pink w-full px-5 sm:px-6 pt-10 pb-16 sm:pt-14 sm:pb-20">
       <div className="max-w-3xl mx-auto space-y-7">
         <div>
-          <h1 className="text-4xl sm:text-5xl font-medium text-papaya-whip tracking-tighter">
+          <h1 className="text-5xl sm:text-6xl font-normal text-papaya-whip tracking-tight">
             Andrew Marek
           </h1>
           <DynamicText />
@@ -55,7 +55,7 @@ export default function Hero(): React.JSX.Element {
           </p>
         </div>
 
-        <div className="pt-6 border-t border-wenge/35 flex flex-wrap items-center gap-6">
+        <div className="pt-6 border-t border-wenge/40 flex flex-wrap items-center gap-6">
           {SOCIAL_LINKS.map((item) => (
             <Link
               key={item.label}

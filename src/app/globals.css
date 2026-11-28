@@ -17,25 +17,25 @@ display: -webkit-box;
 }
 
 :root {
-  /* Dark theme (default — original andmarek.com warm espresso palette) */
-  --color-raisin-black: 45 36 36;
-  --color-van-dyke: 69 54 54;
-  --color-wenge: 114 90 90;
-  --color-cinereous: 156 129 129;
-  --color-chinese-violet: 117 109 148;
-  --color-champagne-pink: 220 201 188;
-  --color-papaya-whip: 255 233 199;
+  /* Dark theme — Elliott Bay at dusk, taken from the header: night ink, mauve, rose, warm cream */
+  --color-raisin-black: 38 37 53;
+  --color-van-dyke: 52 50 72;
+  --color-wenge: 92 86 114;
+  --color-cinereous: 166 152 170;
+  --color-chinese-violet: 207 152 158;
+  --color-champagne-pink: 222 210 205;
+  --color-papaya-whip: 245 230 212;
 }
 
 html[data-theme="light"] {
-  /* Light theme — warm Pacific Northwest sunlit linen & espresso ink */
-  --color-raisin-black: 246 239 230;
-  --color-van-dyke: 234 224 211;
-  --color-wenge: 194 177 163;
-  --color-cinereous: 110 91 88;
-  --color-chinese-violet: 91 82 122;
-  --color-champagne-pink: 70 55 54;
-  --color-papaya-whip: 42 32 32;
+  /* Light theme — an overcast Alki morning: sand-cream paper, slate water, harbour ink */
+  --color-raisin-black: 245 240 232;
+  --color-van-dyke: 233 226 215;
+  --color-wenge: 200 190 177;
+  --color-cinereous: 104 108 120;
+  --color-chinese-violet: 79 101 122;
+  --color-champagne-pink: 56 58 72;
+  --color-papaya-whip: 32 34 46;
 }
 
 body {
@@ -45,13 +45,13 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-feature-settings: "ss01", "ss02", "cv01";  /* Geist stylistic sets */
-  letter-spacing: -0.01em;
+  font-feature-settings: "kern", "liga", "onum";  /* old-style figures sit in running text */
 }
 
 /* Ensure headings have tighter tracking */
 h1, h2, h3, h4, h5, h6 {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
+  font-weight: 400;
 }
 
 /* Prose container for future blog content */

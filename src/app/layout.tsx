@@ -3,9 +3,15 @@ import type { Metadata } from 'next'
 import DioramaHeader from "../components/DioramaHeader";
 import NavBar from "../components/NavBar";
 import { ThemeProvider } from "../components/ThemeProvider";
-import { GeistSans } from 'geist/font/sans';
+import { Newsreader } from 'next/font/google';
 import { GeistMono } from 'geist/font/mono';
 import { Analytics } from "@vercel/analytics/react"
+
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  style: ['normal', 'italic'],
+  variable: '--font-serif',
+});
 
 export const metadata: Metadata = {
   title: 'Andrew Marek',
@@ -30,12 +36,12 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${newsreader.variable} ${GeistMono.variable}`}>
       <head>
         <title>andmarek</title>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className={`${GeistSans.className} antialiased bg-raisin-black`}>
+      <body className={`${newsreader.className} antialiased bg-raisin-black`}>
         <ThemeProvider>
           <DioramaHeader homeOnly showStyleSwitcher style="alki" />
           <NavBar />

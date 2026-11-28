@@ -36,7 +36,7 @@ const config: Config = {
       letterSpacing: {
         'tighter': '-0.03em',
         'tight': '-0.015em',
-        'normal': '-0.01em',  // Slightly tighter default for Geist
+        'normal': '0em'
       },
       maxWidth: {
         'prose': '65ch',
@@ -51,7 +51,7 @@ const config: Config = {
         blink: 'blink 1s ease-in-out infinite'
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)"],
+        sans: ["var(--font-serif)", "Georgia", "serif"],
         mono: ["var(--font-geist-mono)"],
       },
       dropShadow: {
