@@ -19,9 +19,10 @@ import {
 } from './media';
 import { drawWoodblock } from './woodblock';
 import { drawAlki } from './alki';
+import { drawKerryPark } from './rain';
 import { drawEngraving } from './engraving';
 
-export type DioramaStyle = 'alki' | 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
+export type DioramaStyle = 'kerry' | 'alki' | 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
 export type DioramaWeather = 'twilight' | 'drizzle';
 export type DioramaTheme = 'dark' | 'light';
 
@@ -1286,8 +1287,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     resizeOutCanvas();
     if (!outCanvas.width || !outCanvas.height) return;
 
-    if (state.style === 'alki') {
-      drawAlki(outCtx, outCanvas.width, outCanvas.height, tSec, state.theme === 'light');
+    if (state.style === 'alki' || state.style === 'kerry') {
+      (state.style === 'alki' ? drawAlki : drawKerryPark)(outCtx, outCanvas.width, outCanvas.height, tSec, state.theme === 'light');
       frameIndex++;
       return;
     }

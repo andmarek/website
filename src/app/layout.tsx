@@ -43,7 +43,7 @@ export default function RootLayout({
       </head>
       <body className={`${newsreader.className} antialiased bg-raisin-black`}>
         <ThemeProvider>
-          <DioramaHeader homeOnly showStyleSwitcher style="alki" />
+          <DioramaHeader homeOnly showStyleSwitcher style="kerry" />
           <NavBar />
           {children}
           <Analytics />
