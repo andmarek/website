@@ -9,15 +9,15 @@ const config: Config = {
   theme: {
     colors: {
       "moss-green": "#959A6B",
-      "raisin-black": "#2D2424",
+      "raisin-black": "rgb(var(--color-raisin-black) / <alpha-value>)",
       "gruvbox-bg": "#1d2021",
-      "licorice": "#1A515",
-      "van-dyke": "#453636",
-      "wenge": "#725A5A",
-      "cinereous": "#9C8181",
-      "chinese-violet": "#756D94",
-      "champagne-pink": "#DCC9BC",
-      "papaya-whip": "#FFE9C7",
+      "licorice": "#1A1515",
+      "van-dyke": "rgb(var(--color-van-dyke) / <alpha-value>)",
+      "wenge": "rgb(var(--color-wenge) / <alpha-value>)",
+      "cinereous": "rgb(var(--color-cinereous) / <alpha-value>)",
+      "chinese-violet": "rgb(var(--color-chinese-violet) / <alpha-value>)",
+      "champagne-pink": "rgb(var(--color-champagne-pink) / <alpha-value>)",
+      "papaya-whip": "rgb(var(--color-papaya-whip) / <alpha-value>)",
       "plum": "#7B3D79",
     },
     extend: {

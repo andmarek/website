@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useTheme } from '../ThemeProvider';
 import {
   mountDioramaHeader,
   type DioramaController,
@@ -17,7 +18,7 @@ export interface DioramaHeaderProps {
   style?: DioramaStyle;
   /** Atmospheric mood: 'twilight' | 'drizzle' */
   weather?: DioramaWeather;
-  /** Target frame rate (default 30 for smooth ambient motion & low CPU) */
+  /** Target frame rate (default 30 on desktop, auto-capped at 24 on mobile) */
   fps?: number;
   /** Render only on the homepage ('/') when mounted inside RootLayout */
   homeOnly?: boolean;
@@ -26,9 +27,10 @@ export interface DioramaHeaderProps {
 }
 
 /**
- * Puget Dusk — Ambient panoramic diorama header for andmarek.com.
+ * Puget Dusk / Puget Morning — Ambient panoramic diorama header for andmarek.com.
  *
- * Supports optional URL overrides for previewing styles live:
+ * Automatically syncs with the site's dark/light theme switcher and supports
+ * optional URL overrides for previewing styles live:
  *   ?style=oil|watercolor|riso|pixel|mist&weather=twilight|drizzle
  */
 export default function DioramaHeader({
@@ -39,6 +41,7 @@ export default function DioramaHeader({
   className = '',
 }: DioramaHeaderProps) {
   const pathname = usePathname();
+  const { theme } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<DioramaController | null>(null);
   const [ready, setReady] = useState(false);
@@ -65,9 +68,13 @@ export default function DioramaHeader({
       }
     }
 
+    const initialTheme =
+      document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+
     const controller = mountDioramaHeader(canvas, {
       style: resolvedStyle,
       weather: resolvedWeather,
+      theme: initialTheme,
       fps,
     });
     controllerRef.current = controller;
@@ -87,6 +94,10 @@ export default function DioramaHeader({
     };
   }, [shouldRender, style, weather, fps]);
 
+  useEffect(() => {
+    controllerRef.current?.setTheme(theme);
+  }, [theme]);
+
   if (!shouldRender) {
     return null;
   }
@@ -95,8 +106,8 @@ export default function DioramaHeader({
     <header
       aria-hidden="true"
       className={[
-        'relative w-full overflow-hidden bg-raisin-black border-b border-wenge/40',
-        'h-[min(58vw,280px)] sm:h-[clamp(240px,calc(100vw/3.4),420px)]',
+        'relative w-full overflow-hidden bg-raisin-black border-b border-wenge/40 transition-colors duration-300',
+        'h-[min(52vw,210px)] sm:h-[clamp(240px,calc(100vw/3.4),420px)]',
         className,
       ].join(' ')}
     >

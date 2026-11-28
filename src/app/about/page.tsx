@@ -128,13 +128,13 @@ function SpotifyPlaylists() {
                 className="w-full h-full object-cover z-0"
               />
               
-              {/* Desktop hover overlay - black background, themed text */}
+              {/* Desktop hover overlay - black background, fixed light text */}
               <div className="hidden sm:flex absolute inset-0 z-10 bg-[#000000cc] opacity-0 group-hover:opacity-100 transition-opacity duration-300 items-center justify-center pointer-events-none">
                 <div className="text-center p-2">
-                  <h3 className="text-papaya-whip font-semibold text-sm mb-1 line-clamp-2">
+                  <h3 className="text-[#FFE9C7] font-semibold text-sm mb-1 line-clamp-2">
                     {item.track.name}
                   </h3>
-                  <p className="text-cinereous text-xs line-clamp-1">
+                  <p className="text-[#DCC9BC] text-xs line-clamp-1">
                     {item.track.artists[0].name}
                   </p>
                 </div>
@@ -145,13 +145,13 @@ function SpotifyPlaylists() {
                 isActive ? 'opacity-100' : 'opacity-0'
               }`}>
                 <div className="text-center p-3 pointer-events-none">
-                  <h3 className="text-papaya-whip font-semibold text-sm mb-2 line-clamp-2">
+                  <h3 className="text-[#FFE9C7] font-semibold text-sm mb-2 line-clamp-2">
                     {item.track.name}
                   </h3>
-                  <p className="text-cinereous text-xs mb-2 line-clamp-1">
+                  <p className="text-[#DCC9BC] text-xs mb-2 line-clamp-1">
                     {item.track.artists[0].name}
                   </p>
-                  <p className="text-chinese-violet text-xs">
+                  <p className="text-[#9E95BD] text-xs">
                     Tap again to open in Spotify
                   </p>
                 </div>

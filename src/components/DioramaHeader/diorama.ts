@@ -1,21 +1,23 @@
 /**
- * Puget Dusk — Procedural Atmospheric Diorama Engine for andmarek.com
+ * Puget Dusk / Puget Morning — Procedural Atmospheric Diorama Engine for andmarek.com
  *
- * Zero-dependency 2D Canvas diorama anchored to andmarek.com's color tokens.
- * Styles:
+ * Zero-dependency 2D Canvas diorama supporting both Dark ('dark' — Puget Dusk)
+ * and Light ('light' — Puget Morning) themes, plus 5 artistic styles:
  *   - 'oil'        : Oil on woven linen canvas (edge-preserving Kuwahara + impasto brushwork)
  *   - 'watercolor' : Wet-on-wet watercolor washes on cold-press cotton paper
- *   - 'riso'       : Posterized woodblock / risograph (22-color harmonic LUT + stipple)
+ *   - 'riso'       : Posterized woodblock / risograph (harmonic 22-color LUT + stipple)
  *   - 'pixel'      : Crisp 4x4 Bayer-dithered pixel art
  *   - 'mist'       : Smooth atmospheric continuous-tone painting
  */
 
 export type DioramaStyle = 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist';
 export type DioramaWeather = 'twilight' | 'drizzle';
+export type DioramaTheme = 'dark' | 'light';
 
 export interface DioramaOptions {
   style?: DioramaStyle;
   weather?: DioramaWeather;
+  theme?: DioramaTheme;
   fps?: number;
   focalX?: number;
   focalY?: number;
@@ -25,6 +27,7 @@ export interface DioramaOptions {
 export interface DioramaController {
   setStyle: (nextStyle: DioramaStyle) => void;
   setWeather: (nextWeather: DioramaWeather) => void;
+  setTheme: (nextTheme: DioramaTheme) => void;
   setPaused: (paused: boolean) => void;
   renderOnce: () => void;
   destroy: () => void;
@@ -32,6 +35,7 @@ export interface DioramaController {
 
 export const ANDMAREK_TOKENS = {
   raisinBlack: '#2D2424',
+  lightParchment: '#F6EFE6',
   vanDyke: '#453636',
   wenge: '#725A5A',
   cinereous: '#9C8181',
@@ -40,12 +44,20 @@ export const ANDMAREK_TOKENS = {
   papayaWhip: '#FFE9C7',
 } as const;
 
-const RISO_PALETTE_HEX = [
+const RISO_DARK_PALETTE_HEX = [
   '#1F191C', '#2D2424', '#372B2E', '#453636',
   '#2E293B', '#3E3750', '#524A69', '#645B7E', '#756D94',
   '#594649', '#725A5A', '#876C6E', '#9C8181',
   '#A5796D', '#BA8064', '#C9967D', '#D4AE9B', '#DCC9BC',
   '#E7BC96', '#F4D3AC', '#FFE9C7', '#FFF6E8',
+];
+
+const RISO_LIGHT_PALETTE_HEX = [
+  '#26332E', '#33443D', '#43574E', '#576C62', '#708479',
+  '#4E5D6D', '#62758A', '#7A90A6', '#95A9BC', '#B3C1CC',
+  '#6E574D', '#8C7266', '#A99080', '#C4AF9C',
+  '#D4C8BA', '#DFD8CC', '#E8DFD1', '#F0E6D7',
+  '#F6EFE6', '#F9EBD6', '#FDF5E6', '#FFFBF2',
 ];
 
 const TAU = Math.PI * 2;
@@ -80,6 +92,7 @@ interface OilDab {
 interface SceneAssets {
   W: number;
   H: number;
+  theme: DioramaTheme;
   horizonY: number;
   waterBottomY: number;
   sunX: number;
@@ -352,7 +365,17 @@ function buildOilBrushField(W: number, H: number, horizonY: number): OilDab[] {
   return dabs;
 }
 
-function applyOilFilter(srcData: Uint8ClampedArray, dstData: Uint8ClampedArray, W: number, H: number): void {
+function applyOilFilter(
+  srcData: Uint8ClampedArray,
+  dstData: Uint8ClampedArray,
+  W: number,
+  H: number,
+  isLight: boolean
+): void {
+  const pivot = isLight ? 148 : 118;
+  const sat = isLight ? 1.09 : 1.14;
+  const contrast = isLight ? 1.04 : 1.07;
+
   for (let y = 0; y < H; y++) {
     const ym = y > 0 ? y - 1 : 0;
     const yp = y < H - 1 ? y + 1 : H - 1;
@@ -410,9 +433,9 @@ function applyOilFilter(srcData: Uint8ClampedArray, dstData: Uint8ClampedArray, 
       const mb = bestB * (1 - keepDetail) + srcData[cIdx + 2] * keepDetail;
 
       const lum = mr * 0.299 + mg * 0.587 + mb * 0.114;
-      dstData[cIdx] = clampByte(((lum + (mr - lum) * 1.14) - 118) * 1.07 + 121);
-      dstData[cIdx + 1] = clampByte(((lum + (mg - lum) * 1.14) - 118) * 1.07 + 119);
-      dstData[cIdx + 2] = clampByte(((lum + (mb - lum) * 1.14) - 118) * 1.07 + 116);
+      dstData[cIdx] = clampByte(((lum + (mr - lum) * sat) - pivot) * contrast + pivot + 2);
+      dstData[cIdx + 1] = clampByte(((lum + (mg - lum) * sat) - pivot) * contrast + pivot + 1);
+      dstData[cIdx + 2] = clampByte(((lum + (mb - lum) * sat) - pivot) * contrast + pivot - 1);
       dstData[cIdx + 3] = 255;
     }
   }
@@ -423,7 +446,8 @@ function applyWatercolorFilter(
   dstData: Uint8ClampedArray,
   W: number,
   H: number,
-  paper: PaperTile
+  paper: PaperTile,
+  isLight: boolean
 ): void {
   const pSize = paper.size;
   const pHeight = paper.heightField;
@@ -461,18 +485,18 @@ function applyWatercolorFilter(
       const edge = Math.min(1, (Math.abs(lumR - lumL) + Math.abs(lumD - lumU)) / 68);
 
       const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
-      const paperShow = Math.pow(lum, 1.35) * 0.14;
-      r = r * (1 - paperShow) + 252 * paperShow;
-      g = g * (1 - paperShow) + 232 * paperShow;
-      b = b * (1 - paperShow) + 208 * paperShow;
+      const paperShow = Math.pow(lum, 1.3) * (isLight ? 0.22 : 0.14);
+      r = r * (1 - paperShow) + 250 * paperShow;
+      g = g * (1 - paperShow) + 240 * paperShow;
+      b = b * (1 - paperShow) + 225 * paperShow;
 
-      const gran = (tooth - 0.5) * (18 + (1 - lum) * 16);
-      const pool = edge * 24;
+      const gran = (tooth - 0.5) * (isLight ? 16 + (1 - lum) * 18 : 18 + (1 - lum) * 16);
+      const pool = edge * (isLight ? 20 : 24);
 
       const outIdx = (y * W + x) << 2;
       dstData[outIdx] = clampByte(r + gran - pool * 0.95);
-      dstData[outIdx + 1] = clampByte(g + gran * 0.92 - pool * 1.05);
-      dstData[outIdx + 2] = clampByte(b + gran * 0.85 - pool * 0.82);
+      dstData[outIdx + 1] = clampByte(g + gran * 0.94 - pool * 1.0);
+      dstData[outIdx + 2] = clampByte(b + gran * 0.88 - pool * 0.84);
       dstData[outIdx + 3] = 255;
     }
   }
@@ -553,11 +577,12 @@ function rainierElevation(nx: number): number {
   return Math.max(0, apron + dome + liberty + tahoma + ridgeNoise);
 }
 
-function createSceneAssets(W: number, H: number): SceneAssets {
+function createSceneAssets(W: number, H: number, theme: DioramaTheme): SceneAssets {
+  const isLight = theme === 'light';
   const horizonY = Math.round(H * 0.58);
   const waterBottomY = Math.round(H * 0.805);
   const sunX = W * 0.575;
-  const sunY = horizonY - H * 0.012;
+  const sunY = horizonY - H * (isLight ? 0.12 : 0.012);
   const scaleH = H / 230;
   const scaleW = W / 640;
 
@@ -568,60 +593,88 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   const sctx = skyCanvas.getContext('2d')!;
 
   const skyGrad = sctx.createLinearGradient(0, 0, 0, horizonY + 10);
-  skyGrad.addColorStop(0.0, '#221D2C');
-  skyGrad.addColorStop(0.26, '#362F47');
-  skyGrad.addColorStop(0.50, '#554B6B');
-  skyGrad.addColorStop(0.70, '#7F6A7C');
-  skyGrad.addColorStop(0.85, '#B5897C');
-  skyGrad.addColorStop(0.95, '#E4B896');
-  skyGrad.addColorStop(1.0, '#FFE4BE');
+  if (isLight) {
+    skyGrad.addColorStop(0.0, '#6B829E');
+    skyGrad.addColorStop(0.26, '#8CA2B7');
+    skyGrad.addColorStop(0.52, '#BAC6CC');
+    skyGrad.addColorStop(0.76, '#E2DDD1');
+    skyGrad.addColorStop(0.92, '#F5E7D2');
+    skyGrad.addColorStop(1.0, '#FFF6E6');
+  } else {
+    skyGrad.addColorStop(0.0, '#221D2C');
+    skyGrad.addColorStop(0.26, '#362F47');
+    skyGrad.addColorStop(0.50, '#554B6B');
+    skyGrad.addColorStop(0.70, '#7F6A7C');
+    skyGrad.addColorStop(0.85, '#B5897C');
+    skyGrad.addColorStop(0.95, '#E4B896');
+    skyGrad.addColorStop(1.0, '#FFE4BE');
+  }
   sctx.fillStyle = skyGrad;
   sctx.fillRect(0, 0, W, horizonY + 12);
 
   const glowGrad = sctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, W * 0.44);
-  glowGrad.addColorStop(0.0, 'rgba(255, 233, 199, 0.92)');
-  glowGrad.addColorStop(0.18, 'rgba(235, 185, 146, 0.56)');
-  glowGrad.addColorStop(0.46, 'rgba(176, 126, 114, 0.22)');
-  glowGrad.addColorStop(1.0, 'rgba(54, 47, 71, 0)');
+  if (isLight) {
+    glowGrad.addColorStop(0.0, 'rgba(255, 250, 236, 0.96)');
+    glowGrad.addColorStop(0.16, 'rgba(252, 232, 200, 0.68)');
+    glowGrad.addColorStop(0.45, 'rgba(235, 212, 186, 0.25)');
+    glowGrad.addColorStop(1.0, 'rgba(140, 162, 183, 0)');
+  } else {
+    glowGrad.addColorStop(0.0, 'rgba(255, 233, 199, 0.92)');
+    glowGrad.addColorStop(0.18, 'rgba(235, 185, 146, 0.56)');
+    glowGrad.addColorStop(0.46, 'rgba(176, 126, 114, 0.22)');
+    glowGrad.addColorStop(1.0, 'rgba(54, 47, 71, 0)');
+  }
   sctx.fillStyle = glowGrad;
   sctx.fillRect(0, 0, W, horizonY + 14);
 
   const moonX = W * 0.195;
   const moonY = H * 0.215;
   const moonR = Math.max(3.4, H * 0.022);
-  sctx.save();
-  const moonHalo = sctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 5.0);
-  moonHalo.addColorStop(0, 'rgba(255, 233, 199, 0.26)');
-  moonHalo.addColorStop(1, 'rgba(255, 233, 199, 0)');
-  sctx.fillStyle = moonHalo;
-  sctx.beginPath();
-  sctx.arc(moonX, moonY, moonR * 5.0, 0, TAU);
-  sctx.fill();
 
-  sctx.fillStyle = '#FFE9C7';
-  sctx.beginPath();
-  sctx.arc(moonX, moonY, moonR, 0, TAU);
-  sctx.fill();
-  sctx.fillStyle = '#312A3E';
-  sctx.beginPath();
-  sctx.arc(moonX - moonR * 0.42, moonY - moonR * 0.16, moonR * 0.92, 0, TAU);
-  sctx.fill();
-  sctx.restore();
+  if (isLight) {
+    // Soft glowing morning sun orb
+    const sunR = Math.max(5.5, H * 0.036);
+    sctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
+    sctx.beginPath();
+    sctx.arc(sunX, sunY, sunR, 0, TAU);
+    sctx.fill();
+  } else {
+    sctx.save();
+    const moonHalo = sctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 5.0);
+    moonHalo.addColorStop(0, 'rgba(255, 233, 199, 0.26)');
+    moonHalo.addColorStop(1, 'rgba(255, 233, 199, 0)');
+    sctx.fillStyle = moonHalo;
+    sctx.beginPath();
+    sctx.arc(moonX, moonY, moonR * 5.0, 0, TAU);
+    sctx.fill();
+
+    sctx.fillStyle = '#FFE9C7';
+    sctx.beginPath();
+    sctx.arc(moonX, moonY, moonR, 0, TAU);
+    sctx.fill();
+    sctx.fillStyle = '#312A3E';
+    sctx.beginPath();
+    sctx.arc(moonX - moonR * 0.42, moonY - moonR * 0.16, moonR * 0.92, 0, TAU);
+    sctx.fill();
+    sctx.restore();
+  }
 
   const stars: SceneAssets['stars'] = [];
-  for (let i = 0; i < 52; i++) {
-    const sx = hash1(i * 19.3 + 5) * W;
-    const sy = H * 0.07 + hash1(i * 41.7 + 2) * (horizonY * 0.50);
-    if (Math.hypot(sx - moonX, sy - moonY) < moonR * 3.8) continue;
-    if (sx > W * 0.48 && sy > horizonY * 0.34) continue;
-    stars.push({
-      x: sx,
-      y: sy,
-      size: hash1(i * 7.1) > 0.84 ? 1.4 : 0.9,
-      phase: hash1(i * 13.3) * TAU,
-      speed: 1 + Math.floor(hash1(i * 23.1) * 3),
-      alpha: 0.28 + hash1(i * 31.7) * 0.55,
-    });
+  if (!isLight) {
+    for (let i = 0; i < 52; i++) {
+      const sx = hash1(i * 19.3 + 5) * W;
+      const sy = H * 0.07 + hash1(i * 41.7 + 2) * (horizonY * 0.50);
+      if (Math.hypot(sx - moonX, sy - moonY) < moonR * 3.8) continue;
+      if (sx > W * 0.48 && sy > horizonY * 0.34) continue;
+      stars.push({
+        x: sx,
+        y: sy,
+        size: hash1(i * 7.1) > 0.84 ? 1.4 : 0.9,
+        phase: hash1(i * 13.3) * TAU,
+        speed: 1 + Math.floor(hash1(i * 23.1) * 3),
+        alpha: 0.28 + hash1(i * 31.7) * 0.55,
+      });
+    }
   }
 
   // 2. Mountains
@@ -640,8 +693,13 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   mctx.lineTo(W, horizonY + 4);
   mctx.closePath();
   const farGrad = mctx.createLinearGradient(0, horizonY - H * 0.14, 0, horizonY);
-  farGrad.addColorStop(0, '#6F617D');
-  farGrad.addColorStop(1, '#A68382');
+  if (isLight) {
+    farGrad.addColorStop(0, '#96A5B4');
+    farGrad.addColorStop(1, '#CCD1CD');
+  } else {
+    farGrad.addColorStop(0, '#6F617D');
+    farGrad.addColorStop(1, '#A68382');
+  }
   mctx.fillStyle = farGrad;
   mctx.fill();
 
@@ -659,10 +717,17 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   mctx.clip();
 
   const rBody = mctx.createLinearGradient(0, peakTopY, 0, horizonY);
-  rBody.addColorStop(0.0, '#6B5D7C');
-  rBody.addColorStop(0.42, '#564A68');
-  rBody.addColorStop(0.76, '#756074');
-  rBody.addColorStop(1.0, '#AB8680');
+  if (isLight) {
+    rBody.addColorStop(0.0, '#92A5BA');
+    rBody.addColorStop(0.42, '#7D91A6');
+    rBody.addColorStop(0.76, '#9AA8B2');
+    rBody.addColorStop(1.0, '#CCCAC1');
+  } else {
+    rBody.addColorStop(0.0, '#6B5D7C');
+    rBody.addColorStop(0.42, '#564A68');
+    rBody.addColorStop(0.76, '#756074');
+    rBody.addColorStop(1.0, '#AB8680');
+  }
   mctx.fillStyle = rBody;
   mctx.fillRect(W * 0.43, peakTopY - 4, W * 0.49, H * 0.38);
 
@@ -684,19 +749,29 @@ function createSceneAssets(W: number, H: number): SceneAssets {
       if (ty < snowLine) {
         const sunSide = Math.max(-1, Math.min(1, -dx / 0.065));
         const lit = 0.36 + sunSide * 0.42 + rib * 0.24 - ty * 0.28;
-        if (lit > 0.24) {
-          const warmAlpha = Math.min(0.92, (lit - 0.20) * 1.15) * (1 - ty * 0.36);
+        if (lit > 0.22) {
+          const warmAlpha = Math.min(0.95, (lit - 0.18) * 1.18) * (1 - ty * 0.34);
           const isRim = depth < 3.5 && dx < 0.025;
-          mctx.fillStyle = isRim
-            ? `rgba(255, 236, 206, ${Math.min(0.96, warmAlpha + 0.16)})`
-            : `rgba(236, 194, 162, ${warmAlpha})`;
+          if (isLight) {
+            mctx.fillStyle = isRim
+              ? `rgba(255, 253, 246, ${Math.min(0.98, warmAlpha + 0.18)})`
+              : `rgba(248, 240, 226, ${warmAlpha})`;
+          } else {
+            mctx.fillStyle = isRim
+              ? `rgba(255, 236, 206, ${Math.min(0.96, warmAlpha + 0.16)})`
+              : `rgba(236, 194, 162, ${warmAlpha})`;
+          }
           mctx.fillRect(x, y, 1, 1);
         } else if (lit < 0.02) {
-          mctx.fillStyle = `rgba(48, 40, 62, ${Math.min(0.55, (0.04 - lit) * 0.9)})`;
+          mctx.fillStyle = isLight
+            ? `rgba(92, 112, 136, ${Math.min(0.48, (0.04 - lit) * 0.8)})`
+            : `rgba(48, 40, 62, ${Math.min(0.55, (0.04 - lit) * 0.9)})`;
           mctx.fillRect(x, y, 1, 1);
         }
       } else if (rib > 0.28 && ty < 0.78) {
-        mctx.fillStyle = `rgba(182, 138, 126, ${(1 - ty) * 0.28})`;
+        mctx.fillStyle = isLight
+          ? `rgba(218, 212, 202, ${(1 - ty) * 0.34})`
+          : `rgba(182, 138, 126, ${(1 - ty) * 0.28})`;
         mctx.fillRect(x, y, 1, 1);
       }
     }
@@ -713,8 +788,13 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   mctx.lineTo(W, horizonY + 4);
   mctx.closePath();
   const midFoothill = mctx.createLinearGradient(0, horizonY - H * 0.08, 0, horizonY + 4);
-  midFoothill.addColorStop(0, '#4C3E4F');
-  midFoothill.addColorStop(1, '#5D4A54');
+  if (isLight) {
+    midFoothill.addColorStop(0, '#6B7E7E');
+    midFoothill.addColorStop(1, '#8A9894');
+  } else {
+    midFoothill.addColorStop(0, '#4C3E4F');
+    midFoothill.addColorStop(1, '#5D4A54');
+  }
   mctx.fillStyle = midFoothill;
   mctx.fill();
 
@@ -726,10 +806,10 @@ function createSceneAssets(W: number, H: number): SceneAssets {
 
   const skylineY = horizonY + 2;
   const skylineWindows: SceneAssets['skylineWindows'] = [];
-  const cityColor = '#392E39';
-  const cityMidColor = '#463843';
+  const cityColor = isLight ? '#576777' : '#392E39';
+  const cityMidColor = isLight ? '#6A7A88' : '#463843';
 
-  lctx.fillStyle = '#362B34';
+  lctx.fillStyle = isLight ? '#51616D' : '#362B34';
   lctx.beginPath();
   lctx.moveTo(W * 0.08, skylineY + 2);
   for (let x = W * 0.08; x <= W * 0.49; x += 4) {
@@ -799,12 +879,12 @@ function createSceneAssets(W: number, H: number): SceneAssets {
       lctx.fill();
     }
 
-    lctx.fillStyle = 'rgba(186, 134, 114, 0.24)';
+    lctx.fillStyle = isLight ? 'rgba(248, 240, 224, 0.36)' : 'rgba(186, 134, 114, 0.24)';
     lctx.fillRect(bx + bw - 1, by, 1, bh);
 
     for (let wy = by + 3; wy < skylineY - 3; wy += Math.max(2, Math.round(2.5 * scaleH))) {
       for (let wx = bx + 1; wx < bx + bw - 1; wx += Math.max(2, Math.round(2.5 * scaleW))) {
-        if (hash2(wx * 1.7, wy * 2.3) > 0.68) {
+        if (hash2(wx * 1.7, wy * 2.3) > (isLight ? 0.80 : 0.68)) {
           skylineWindows.push({
             x: wx,
             y: wy,
@@ -828,7 +908,7 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   lctx.lineTo(W, waterBottomY + 14);
   lctx.lineTo(W * 0.72, horizonY + 14);
   lctx.closePath();
-  lctx.fillStyle = '#3B2F34';
+  lctx.fillStyle = isLight ? '#4F6359' : '#3B2F34';
   lctx.fill();
 
   for (let i = 0; i < 28; i++) {
@@ -838,7 +918,17 @@ function createSceneAssets(W: number, H: number): SceneAssets {
     const ty = horizonY + 14 - ridge + (hash1(i * 9.1) - 0.5) * 5;
     const th = (14 + t * 24 + hash1(i * 5.7) * 14) * scaleH;
     const tw = th * (0.34 + hash1(i * 11.1) * 0.12);
-    drawConifer(lctx, tx, ty, th, tw, '#33282C', 'rgba(196, 146, 122, 0.28)', -1, i + 200);
+    drawConifer(
+      lctx,
+      tx,
+      ty,
+      th,
+      tw,
+      isLight ? '#3E5248' : '#33282C',
+      isLight ? 'rgba(244, 234, 212, 0.34)' : 'rgba(196, 146, 122, 0.28)',
+      -1,
+      i + 200
+    );
   }
 
   // Left hillside
@@ -855,9 +945,15 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   lctx.lineTo(W * 0.44, H);
   lctx.closePath();
   const leftHillGrad = lctx.createLinearGradient(0, horizonY - H * 0.10, 0, H);
-  leftHillGrad.addColorStop(0, '#3C2F32');
-  leftHillGrad.addColorStop(0.6, '#32272A');
-  leftHillGrad.addColorStop(1, '#2D2424');
+  if (isLight) {
+    leftHillGrad.addColorStop(0, '#4C6156');
+    leftHillGrad.addColorStop(0.6, '#3D4F46');
+    leftHillGrad.addColorStop(1, '#36453E');
+  } else {
+    leftHillGrad.addColorStop(0, '#3C2F32');
+    leftHillGrad.addColorStop(0.6, '#32272A');
+    leftHillGrad.addColorStop(1, '#2D2424');
+  }
   lctx.fillStyle = leftHillGrad;
   lctx.fill();
 
@@ -877,14 +973,14 @@ function createSceneAssets(W: number, H: number): SceneAssets {
     const hw = Math.round(h.w * scaleW);
     const hh = Math.round(h.h * scaleH);
 
-    lctx.fillStyle = '#2B2123';
+    lctx.fillStyle = isLight ? '#E6DAC8' : '#2B2123';
     lctx.fillRect(hx, hy, hw, hh);
     lctx.beginPath();
     lctx.moveTo(hx - 2, hy + 1);
     lctx.lineTo(hx + hw * 0.5, hy - Math.round(4.2 * scaleH));
     lctx.lineTo(hx + hw + 2, hy + 1);
     lctx.closePath();
-    lctx.fillStyle = '#4A383A';
+    lctx.fillStyle = isLight ? '#8E6758' : '#4A383A';
     lctx.fill();
 
     const cols = hw > 12 ? 3 : 2;
@@ -908,7 +1004,17 @@ function createSceneAssets(W: number, H: number): SceneAssets {
     const ty = leftHillY(rx) + 4 + (hash1(i * 19.3) - 0.3) * 9;
     const th = (18 + (1 - t) * 30 + hash1(i * 8.3) * 16) * scaleH;
     const tw = th * (0.34 + hash1(i * 4.1) * 0.1);
-    drawConifer(lctx, tx, ty, th, tw, '#2B2123', 'rgba(204, 152, 124, 0.24)', 1, i + 40);
+    drawConifer(
+      lctx,
+      tx,
+      ty,
+      th,
+      tw,
+      isLight ? '#32433B' : '#2B2123',
+      isLight ? 'rgba(244, 234, 212, 0.28)' : 'rgba(204, 152, 124, 0.24)',
+      1,
+      i + 40
+    );
   }
 
   const fgRidgeY = (nx: number) => {
@@ -926,9 +1032,15 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   lctx.lineTo(W, H);
   lctx.closePath();
   const fgGrad = lctx.createLinearGradient(0, waterBottomY - H * 0.05, 0, H);
-  fgGrad.addColorStop(0, '#362A2B');
-  fgGrad.addColorStop(0.5, '#2F2526');
-  fgGrad.addColorStop(1, '#2D2424');
+  if (isLight) {
+    fgGrad.addColorStop(0, '#45574E');
+    fgGrad.addColorStop(0.55, '#596A60');
+    fgGrad.addColorStop(1, '#858E83');
+  } else {
+    fgGrad.addColorStop(0, '#362A2B');
+    fgGrad.addColorStop(0.5, '#2F2526');
+    fgGrad.addColorStop(1, '#2D2424');
+  }
   lctx.fillStyle = fgGrad;
   lctx.fill();
 
@@ -946,10 +1058,10 @@ function createSceneAssets(W: number, H: number): SceneAssets {
     lctx.lineTo(x, py);
   }
   lctx.closePath();
-  lctx.fillStyle = '#4B3A3B';
+  lctx.fillStyle = isLight ? '#B7A694' : '#4B3A3B';
   lctx.fill();
 
-  lctx.strokeStyle = 'rgba(156, 129, 129, 0.30)';
+  lctx.strokeStyle = isLight ? 'rgba(246, 239, 230, 0.45)' : 'rgba(156, 129, 129, 0.30)';
   lctx.lineWidth = Math.max(1, scaleH);
   lctx.beginPath();
   for (let x = Math.floor(W * 0.20); x <= Math.ceil(W * 0.80); x += 4) {
@@ -960,7 +1072,7 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   }
   lctx.stroke();
 
-  lctx.strokeStyle = '#4A393A';
+  lctx.strokeStyle = isLight ? '#6B584E' : '#4A393A';
   lctx.lineWidth = Math.max(1, 1.1 * scaleH);
   const railStart = Math.floor(W * 0.30);
   const railEnd = Math.floor(W * 0.58);
@@ -973,7 +1085,7 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   lctx.stroke();
   for (let x = railStart; x <= railEnd; x += Math.round(16 * scaleW)) {
     const y = fgRidgeY(x / W);
-    lctx.fillStyle = '#3E2F31';
+    lctx.fillStyle = isLight ? '#5B4940' : '#3E2F31';
     lctx.fillRect(x, y - 5.5 * scaleH, Math.max(1.2, 1.6 * scaleW), 7.5 * scaleH);
   }
 
@@ -981,7 +1093,7 @@ function createSceneAssets(W: number, H: number): SceneAssets {
     const lx = Math.round(W * rx);
     const baseY = fgRidgeY(rx) + H * 0.025;
     const poleH = Math.round(16 * scaleH);
-    lctx.fillStyle = '#241C1E';
+    lctx.fillStyle = isLight ? '#363E3A' : '#241C1E';
     lctx.fillRect(lx - 0.7, baseY - poleH, Math.max(1.2, 1.5 * scaleW), poleH);
     lctx.fillRect(lx - 2.2 * scaleW, baseY - poleH - 1.4 * scaleH, 4.4 * scaleW, 1.6 * scaleH);
     return { x: lx, y: baseY - poleH + 1.0 * scaleH, baseY };
@@ -1004,8 +1116,8 @@ function createSceneAssets(W: number, H: number): SceneAssets {
       ty,
       ft.h * scaleH,
       ft.w * scaleW,
-      '#221A1C',
-      'rgba(182, 130, 108, 0.18)',
+      isLight ? '#293932' : '#221A1C',
+      isLight ? 'rgba(244, 232, 208, 0.24)' : 'rgba(182, 130, 108, 0.18)',
       ft.rx < 0.5 ? 1 : -1,
       500 + idx
     );
@@ -1069,6 +1181,7 @@ function createSceneAssets(W: number, H: number): SceneAssets {
   return {
     W,
     H,
+    theme,
     horizonY,
     waterBottomY,
     sunX,
@@ -1101,14 +1214,16 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   const state = {
     style: (options.style || 'oil') as DioramaStyle,
     weather: (options.weather || 'twilight') as DioramaWeather,
+    theme: (options.theme || 'dark') as DioramaTheme,
     fps: options.fps || 30,
-    focalX: options.focalX ?? 0.52,
+    focalX: options.focalX ?? 0.54,
     focalY: options.focalY ?? 0.44,
     paused: Boolean(options.paused),
   };
 
   const outCtx = outCanvas.getContext('2d', { alpha: false })!;
-  const lut = buildPaletteLUT(RISO_PALETTE_HEX);
+  const darkLut = buildPaletteLUT(RISO_DARK_PALETTE_HEX);
+  const lightLut = buildPaletteLUT(RISO_LIGHT_PALETTE_HEX);
   const grainFrames = buildGrainFrames(260, 110, 6);
   const linenTile = buildLinenCanvasTile(192);
   const paperTile = buildColdPressPaperTile(160);
@@ -1116,12 +1231,13 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   const paperPattern = outCtx.createPattern(paperTile.canvas, 'repeat');
 
   const assetsCache: Record<string, SceneAssets> = {};
-  function getAssets(style: DioramaStyle): SceneAssets {
-    const key = style === 'pixel' ? 'low' : style === 'oil' || style === 'watercolor' ? 'paint' : 'mid';
+  function getAssets(style: DioramaStyle, theme: DioramaTheme): SceneAssets {
+    const tier = style === 'pixel' ? 'low' : style === 'oil' || style === 'watercolor' ? 'paint' : 'mid';
+    const key = `${tier}:${theme}`;
     if (!assetsCache[key]) {
-      const W = key === 'low' ? 448 : key === 'paint' ? 480 : 640;
-      const H = key === 'low' ? 162 : key === 'paint' ? 172 : 230;
-      assetsCache[key] = createSceneAssets(W, H);
+      const W = tier === 'low' ? 448 : tier === 'paint' ? 480 : 640;
+      const H = tier === 'low' ? 162 : tier === 'paint' ? 172 : 230;
+      assetsCache[key] = createSceneAssets(W, H, theme);
     }
     return assetsCache[key];
   }
@@ -1132,6 +1248,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   let isVisible = true;
   let destroyed = false;
   let frameIndex = 0;
+  let isCompactMobile = false;
 
   const reducedMotion =
     typeof window !== 'undefined' &&
@@ -1140,7 +1257,9 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   function resizeOutCanvas(): void {
     const rect = outCanvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    isCompactMobile = rect.width < 640;
+    const maxDpr = isCompactMobile ? 1.5 : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const tw = Math.max(1, Math.round(rect.width * dpr));
     const th = Math.max(1, Math.round(rect.height * dpr));
     if (outCanvas.width !== tw || outCanvas.height !== th) {
@@ -1153,7 +1272,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     resizeOutCanvas();
     if (!outCanvas.width || !outCanvas.height) return;
 
-    const A = getAssets(state.style);
+    const isLight = state.theme === 'light';
+    const A = getAssets(state.style, state.theme);
     const { W, H, horizonY, waterBottomY, sunX, sunY, scaleW, scaleH, workCtx, glowCtx } = A;
     const u = (tSec % LOOP_DURATION) / LOOP_DURATION;
     const isDrizzle = state.weather === 'drizzle';
@@ -1165,12 +1285,12 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     // 1. Sky
     workCtx.drawImage(A.skyCanvas, 0, 0);
     if (isDrizzle) {
-      workCtx.fillStyle = 'rgba(44, 38, 56, 0.24)';
+      workCtx.fillStyle = isLight ? 'rgba(130, 146, 162, 0.26)' : 'rgba(44, 38, 56, 0.24)';
       workCtx.fillRect(0, 0, W, horizonY + 10);
     }
 
-    // 2. Stars
-    if (!isDrizzle) {
+    // 2. Stars (dark mode only)
+    if (!isLight && !isDrizzle) {
       for (let i = 0; i < A.stars.length; i++) {
         const s = A.stars[i];
         const tw = 0.55 + 0.45 * Math.sin(u * TAU * s.speed + s.phase);
@@ -1193,16 +1313,28 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         const rx = c.w * (0.28 + 0.16 * Math.cos(pt * Math.PI));
         const ry = c.h * (0.55 + 0.35 * Math.cos(pt * Math.PI));
 
-        workCtx.fillStyle = isDrizzle ? 'rgba(72, 62, 86, 0.42)' : 'rgba(84, 72, 102, 0.34)';
-        workCtx.beginPath();
-        workCtx.ellipse(px, py - ry * 0.22, rx, ry, 0, 0, TAU);
-        workCtx.fill();
-
-        if (warmMix > 0.08) {
-          workCtx.fillStyle = `rgba(236, 184, 148, ${(0.28 * warmMix).toFixed(3)})`;
+        if (isLight) {
+          workCtx.fillStyle = isDrizzle ? 'rgba(165, 176, 186, 0.44)' : 'rgba(252, 248, 240, 0.55)';
           workCtx.beginPath();
-          workCtx.ellipse(px, py + ry * 0.28, rx * 0.85, ry * 0.52, 0, 0, TAU);
+          workCtx.ellipse(px, py - ry * 0.18, rx, ry, 0, 0, TAU);
           workCtx.fill();
+
+          workCtx.fillStyle = 'rgba(164, 178, 192, 0.22)';
+          workCtx.beginPath();
+          workCtx.ellipse(px, py + ry * 0.30, rx * 0.85, ry * 0.45, 0, 0, TAU);
+          workCtx.fill();
+        } else {
+          workCtx.fillStyle = isDrizzle ? 'rgba(72, 62, 86, 0.42)' : 'rgba(84, 72, 102, 0.34)';
+          workCtx.beginPath();
+          workCtx.ellipse(px, py - ry * 0.22, rx, ry, 0, 0, TAU);
+          workCtx.fill();
+
+          if (warmMix > 0.08) {
+            workCtx.fillStyle = `rgba(236, 184, 148, ${(0.28 * warmMix).toFixed(3)})`;
+            workCtx.beginPath();
+            workCtx.ellipse(px, py + ry * 0.28, rx * 0.85, ry * 0.52, 0, 0, TAU);
+            workCtx.fill();
+          }
         }
       }
     }
@@ -1212,9 +1344,15 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
 
     const breath = 0.88 + 0.12 * Math.sin(u * TAU * 3);
     const sunGlow = glowCtx.createRadialGradient(sunX * 0.5, sunY * 0.5, 2, sunX * 0.5, sunY * 0.5, gw * 0.34);
-    sunGlow.addColorStop(0, `rgba(255, 224, 178, ${(isDrizzle ? 0.26 : 0.48) * breath})`);
-    sunGlow.addColorStop(0.45, `rgba(220, 152, 118, ${(isDrizzle ? 0.12 : 0.22) * breath})`);
-    sunGlow.addColorStop(1, 'rgba(220, 152, 118, 0)');
+    if (isLight) {
+      sunGlow.addColorStop(0, `rgba(255, 248, 228, ${(isDrizzle ? 0.18 : 0.42) * breath})`);
+      sunGlow.addColorStop(0.5, `rgba(250, 224, 188, ${(isDrizzle ? 0.08 : 0.18) * breath})`);
+      sunGlow.addColorStop(1, 'rgba(250, 224, 188, 0)');
+    } else {
+      sunGlow.addColorStop(0, `rgba(255, 224, 178, ${(isDrizzle ? 0.26 : 0.48) * breath})`);
+      sunGlow.addColorStop(0.45, `rgba(220, 152, 118, ${(isDrizzle ? 0.12 : 0.22) * breath})`);
+      sunGlow.addColorStop(1, 'rgba(220, 152, 118, 0)');
+    }
     glowCtx.fillStyle = sunGlow;
     glowCtx.fillRect(0, 0, gw, gh);
 
@@ -1223,10 +1361,16 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       const m = A.mistBands[i];
       const mx = ((((m.x0 + u * m.speed * 0.35) % 1.45) + 1.45) % 1.45 - 0.22) * W;
       const mGrad = workCtx.createRadialGradient(mx, m.y, 2, mx, m.y, m.w * 0.52);
-      const a = m.alpha * (isDrizzle ? 1.45 : 1);
-      mGrad.addColorStop(0, `rgba(220, 198, 186, ${Math.min(0.45, a).toFixed(3)})`);
-      mGrad.addColorStop(0.6, `rgba(176, 146, 142, ${(a * 0.45).toFixed(3)})`);
-      mGrad.addColorStop(1, 'rgba(176, 146, 142, 0)');
+      const a = m.alpha * (isDrizzle ? 1.45 : 1) * (isLight ? 1.25 : 1);
+      if (isLight) {
+        mGrad.addColorStop(0, `rgba(248, 244, 236, ${Math.min(0.52, a).toFixed(3)})`);
+        mGrad.addColorStop(0.6, `rgba(222, 224, 220, ${(a * 0.48).toFixed(3)})`);
+        mGrad.addColorStop(1, 'rgba(222, 224, 220, 0)');
+      } else {
+        mGrad.addColorStop(0, `rgba(220, 198, 186, ${Math.min(0.45, a).toFixed(3)})`);
+        mGrad.addColorStop(0.6, `rgba(176, 146, 142, ${(a * 0.45).toFixed(3)})`);
+        mGrad.addColorStop(1, 'rgba(176, 146, 142, 0)');
+      }
       workCtx.save();
       workCtx.scale(1, m.h / (m.w * 0.5));
       workCtx.fillStyle = mGrad;
@@ -1239,10 +1383,17 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     // 6. Puget Sound Water
     const waterH = waterBottomY - horizonY + 24;
     const waterGrad = workCtx.createLinearGradient(0, horizonY, 0, horizonY + waterH);
-    waterGrad.addColorStop(0.0, isDrizzle ? '#6A5B6D' : '#967679');
-    waterGrad.addColorStop(0.28, '#5C4B5B');
-    waterGrad.addColorStop(0.68, '#3E3340');
-    waterGrad.addColorStop(1.0, '#2F262A');
+    if (isLight) {
+      waterGrad.addColorStop(0.0, isDrizzle ? '#A6B4BF' : '#C8D0D0');
+      waterGrad.addColorStop(0.28, '#95AAB8');
+      waterGrad.addColorStop(0.68, '#738A9B');
+      waterGrad.addColorStop(1.0, '#5E7586');
+    } else {
+      waterGrad.addColorStop(0.0, isDrizzle ? '#6A5B6D' : '#967679');
+      waterGrad.addColorStop(0.28, '#5C4B5B');
+      waterGrad.addColorStop(0.68, '#3E3340');
+      waterGrad.addColorStop(1.0, '#2F262A');
+    }
     workCtx.fillStyle = waterGrad;
     workCtx.fillRect(0, horizonY, W, waterH);
 
@@ -1253,10 +1404,17 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     workCtx.translate(sunX, horizonY + 2);
     workCtx.scale(1.65, 0.52);
     const waterRefl = workCtx.createRadialGradient(0, 0, 2, 0, 0, W * 0.16);
-    waterRefl.addColorStop(0.0, isDrizzle ? 'rgba(232, 186, 152, 0.34)' : 'rgba(255, 224, 184, 0.62)');
-    waterRefl.addColorStop(0.35, isDrizzle ? 'rgba(204, 152, 128, 0.18)' : 'rgba(224, 168, 134, 0.36)');
-    waterRefl.addColorStop(0.72, 'rgba(156, 118, 118, 0.12)');
-    waterRefl.addColorStop(1.0, 'rgba(92, 75, 91, 0)');
+    if (isLight) {
+      waterRefl.addColorStop(0.0, isDrizzle ? 'rgba(246, 240, 228, 0.40)' : 'rgba(255, 250, 236, 0.72)');
+      waterRefl.addColorStop(0.38, isDrizzle ? 'rgba(225, 224, 218, 0.22)' : 'rgba(248, 232, 206, 0.42)');
+      waterRefl.addColorStop(0.75, 'rgba(180, 194, 204, 0.14)');
+      waterRefl.addColorStop(1.0, 'rgba(115, 138, 155, 0)');
+    } else {
+      waterRefl.addColorStop(0.0, isDrizzle ? 'rgba(232, 186, 152, 0.34)' : 'rgba(255, 224, 184, 0.62)');
+      waterRefl.addColorStop(0.35, isDrizzle ? 'rgba(204, 152, 128, 0.18)' : 'rgba(224, 168, 134, 0.36)');
+      waterRefl.addColorStop(0.72, 'rgba(156, 118, 118, 0.12)');
+      waterRefl.addColorStop(1.0, 'rgba(92, 75, 91, 0)');
+    }
     workCtx.fillStyle = waterRefl;
     workCtx.beginPath();
     workCtx.arc(0, 0, W * 0.16, 0, TAU);
@@ -1278,26 +1436,35 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         if (distSun < 1.25) {
           const strength = Math.pow(1 - distSun / 1.25, 1.3) * (0.45 + 0.55 * Math.sin(u * TAU * 4 + seed * 3));
           if (strength > 0.12) {
-            workCtx.fillStyle = `rgba(255, 232, 198, ${(strength * (isDrizzle ? 0.36 : 0.62)).toFixed(3)})`;
+            workCtx.fillStyle = isLight
+              ? `rgba(255, 252, 240, ${(strength * (isDrizzle ? 0.35 : 0.68)).toFixed(3)})`
+              : `rgba(255, 232, 198, ${(strength * (isDrizzle ? 0.36 : 0.62)).toFixed(3)})`;
             workCtx.fillRect(rx - len * 0.5, y, len, thickness);
           }
         } else if (hash1(seed + 19) > 0.48) {
-          workCtx.fillStyle =
-            hash1(seed + 29) > 0.5 ? 'rgba(136, 122, 158, 0.22)' : 'rgba(38, 30, 38, 0.28)';
+          if (isLight) {
+            workCtx.fillStyle =
+              hash1(seed + 29) > 0.5 ? 'rgba(232, 236, 234, 0.26)' : 'rgba(84, 102, 118, 0.22)';
+          } else {
+            workCtx.fillStyle =
+              hash1(seed + 29) > 0.5 ? 'rgba(136, 122, 158, 0.22)' : 'rgba(38, 30, 38, 0.28)';
+          }
           workCtx.fillRect(rx - len * 0.5, y, len * 0.85, thickness);
         }
       }
     }
 
-    for (let i = 0; i < 16; i++) {
-      const sx = W * (0.26 + (i / 15) * 0.16);
-      const shimmer = 0.5 + 0.5 * Math.sin(u * TAU * 4 + i * 1.9);
-      const refLen = (5 + hash1(i * 7.3) * 12) * scaleH;
-      workCtx.fillStyle = `rgba(244, 198, 152, ${(0.12 + shimmer * 0.14).toFixed(3)})`;
-      workCtx.fillRect(sx, horizonY + 3, Math.max(1, 1.5 * scaleW), refLen);
+    if (!isLight) {
+      for (let i = 0; i < 16; i++) {
+        const sx = W * (0.26 + (i / 15) * 0.16);
+        const shimmer = 0.5 + 0.5 * Math.sin(u * TAU * 4 + i * 1.9);
+        const refLen = (5 + hash1(i * 7.3) * 12) * scaleH;
+        workCtx.fillStyle = `rgba(244, 198, 152, ${(0.12 + shimmer * 0.14).toFixed(3)})`;
+        workCtx.fillRect(sx, horizonY + 3, Math.max(1, 1.5 * scaleW), refLen);
+      }
     }
 
-    // Gliding Ferry
+    // Gliding Washington State Ferry
     const ferryProg = (u + 0.26) % 1;
     const ferryX = W * (0.30 + ferryProg * 0.48);
     const ferryY = horizonY + waterH * 0.34;
@@ -1307,7 +1474,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     if (edgeFade > 0.02) {
       workCtx.save();
       workCtx.globalAlpha = edgeFade;
-      workCtx.strokeStyle = 'rgba(220, 201, 188, 0.28)';
+      workCtx.strokeStyle = isLight ? 'rgba(255, 252, 246, 0.52)' : 'rgba(220, 201, 188, 0.28)';
       workCtx.lineWidth = Math.max(1, 0.9 * scaleH);
       workCtx.beginPath();
       workCtx.moveTo(ferryX - 11 * fScale, ferryY + 1.5 * scaleH);
@@ -1318,7 +1485,9 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
 
       for (let ry = 0; ry < 5; ry++) {
         const wobble = Math.sin(u * TAU * 6 + ry * 1.8) * 1.6;
-        workCtx.fillStyle = `rgba(255, 224, 178, ${(0.34 - ry * 0.055).toFixed(3)})`;
+        workCtx.fillStyle = isLight
+          ? `rgba(248, 246, 238, ${(0.34 - ry * 0.055).toFixed(3)})`
+          : `rgba(255, 224, 178, ${(0.34 - ry * 0.055).toFixed(3)})`;
         workCtx.fillRect(
           ferryX - (7 - ry) * fScale + wobble,
           ferryY + (3 + ry * 2.0) * scaleH,
@@ -1327,7 +1496,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         );
       }
 
-      workCtx.fillStyle = '#252126';
+      workCtx.fillStyle = isLight ? '#344146' : '#252126';
       workCtx.beginPath();
       workCtx.moveTo(ferryX - 11 * fScale, ferryY + 1.5 * scaleH);
       workCtx.lineTo(ferryX + 11 * fScale, ferryY + 1.5 * scaleH);
@@ -1336,89 +1505,113 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       workCtx.closePath();
       workCtx.fill();
 
-      workCtx.fillStyle = '#CFC0B8';
+      // Classic white deck & iconic Washington State Ferry evergreen trim in daylight
+      workCtx.fillStyle = isLight ? '#F8F4EC' : '#CFC0B8';
       workCtx.fillRect(ferryX - 9 * fScale, ferryY - 4.0 * scaleH, 18 * fScale, 2.8 * scaleH);
       workCtx.fillRect(ferryX - 5.5 * fScale, ferryY - 5.8 * scaleH, 11 * fScale, 1.8 * scaleH);
-      workCtx.fillStyle = '#3C4646';
+      if (isLight) {
+        workCtx.fillStyle = '#2E5E4E';
+        workCtx.fillRect(ferryX - 9.5 * fScale, ferryY - 1.9 * scaleH, 19 * fScale, 1.0 * scaleH);
+      }
+      workCtx.fillStyle = isLight ? '#2E5E4E' : '#3C4646';
       workCtx.fillRect(ferryX - 1.2 * fScale, ferryY - 7.8 * scaleH, 2.4 * fScale, 2.2 * scaleH);
 
-      workCtx.fillStyle = '#FFE9C7';
+      workCtx.fillStyle = isLight ? '#6E8394' : '#FFE9C7';
       for (let wx = -7.5; wx <= 6.5; wx += 2.6) {
         workCtx.fillRect(ferryX + wx * fScale, ferryY - 3.2 * scaleH, 1.5 * fScale, 1.1 * scaleH);
       }
 
-      glowCtx.fillStyle = `rgba(255, 224, 172, ${(0.52 * edgeFade).toFixed(3)})`;
-      glowCtx.beginPath();
-      glowCtx.ellipse(ferryX * 0.5, (ferryY - 2) * 0.5, 6 * fScale, 2.5 * scaleH, 0, 0, TAU);
-      glowCtx.fill();
+      if (!isLight) {
+        glowCtx.fillStyle = `rgba(255, 224, 172, ${(0.52 * edgeFade).toFixed(3)})`;
+        glowCtx.beginPath();
+        glowCtx.ellipse(ferryX * 0.5, (ferryY - 2) * 0.5, 6 * fScale, 2.5 * scaleH, 0, 0, TAU);
+        glowCtx.fill();
+      }
       workCtx.restore();
     }
 
     // 7. Landscape
     workCtx.drawImage(A.landCanvas, 0, 0);
 
-    // 8. Lights
+    // 8. Windows, Beacon & Lamps
     for (let i = 0; i < A.skylineWindows.length; i++) {
       const w = A.skylineWindows[i];
       const flick = 0.72 + 0.28 * Math.sin(u * TAU * 2 + w.phase);
-      workCtx.fillStyle =
-        w.warmth > 0.35
-          ? `rgba(255, 229, 190, ${flick.toFixed(2)})`
-          : `rgba(220, 195, 180, ${(flick * 0.85).toFixed(2)})`;
+      if (isLight) {
+        workCtx.fillStyle = `rgba(246, 242, 232, ${(0.35 + flick * 0.25).toFixed(2)})`;
+      } else {
+        workCtx.fillStyle =
+          w.warmth > 0.35
+            ? `rgba(255, 229, 190, ${flick.toFixed(2)})`
+            : `rgba(220, 195, 180, ${(flick * 0.85).toFixed(2)})`;
+      }
       workCtx.fillRect(w.x, w.y, Math.max(1, 1.2 * scaleW), Math.max(1, 1.2 * scaleH));
     }
 
     const sn = A.spaceNeedleBeacon;
-    workCtx.fillStyle = 'rgba(255, 233, 199, 0.82)';
+    workCtx.fillStyle = isLight ? 'rgba(248, 244, 236, 0.75)' : 'rgba(255, 233, 199, 0.82)';
     workCtx.fillRect(sn.x - 3.4 * scaleW, sn.saucerY - 0.5, 6.8 * scaleW, Math.max(1, 1.1 * scaleH));
 
-    const beaconPulse = Math.pow(0.5 + 0.5 * Math.sin(u * TAU * 18), 3);
-    if (beaconPulse > 0.15) {
-      workCtx.fillStyle = `rgba(255, 152, 118, ${beaconPulse.toFixed(2)})`;
-      workCtx.fillRect(sn.x - 0.8, sn.y - 1, 1.8, 1.8);
-      glowCtx.fillStyle = `rgba(255, 142, 108, ${(beaconPulse * 0.75).toFixed(2)})`;
-      glowCtx.beginPath();
-      glowCtx.arc(sn.x * 0.5, sn.y * 0.5, 2.8, 0, TAU);
-      glowCtx.fill();
+    if (!isLight) {
+      const beaconPulse = Math.pow(0.5 + 0.5 * Math.sin(u * TAU * 18), 3);
+      if (beaconPulse > 0.15) {
+        workCtx.fillStyle = `rgba(255, 152, 118, ${beaconPulse.toFixed(2)})`;
+        workCtx.fillRect(sn.x - 0.8, sn.y - 1, 1.8, 1.8);
+        glowCtx.fillStyle = `rgba(255, 142, 108, ${(beaconPulse * 0.75).toFixed(2)})`;
+        glowCtx.beginPath();
+        glowCtx.arc(sn.x * 0.5, sn.y * 0.5, 2.8, 0, TAU);
+        glowCtx.fill();
+      }
     }
 
     for (let i = 0; i < A.houseWindows.length; i++) {
       const hw = A.houseWindows[i];
-      const warm = 0.82 + 0.18 * Math.sin(u * TAU * 2 + hw.phase);
-      workCtx.fillStyle = `rgba(255, 226, 182, ${warm.toFixed(2)})`;
-      workCtx.fillRect(hw.x, hw.y, hw.w, hw.h);
+      if (isLight) {
+        workCtx.fillStyle = '#6A7D8A';
+        workCtx.fillRect(hw.x, hw.y, hw.w, hw.h);
+      } else {
+        const warm = 0.82 + 0.18 * Math.sin(u * TAU * 2 + hw.phase);
+        workCtx.fillStyle = `rgba(255, 226, 182, ${warm.toFixed(2)})`;
+        workCtx.fillRect(hw.x, hw.y, hw.w, hw.h);
 
-      glowCtx.fillStyle = `rgba(255, 206, 148, ${(warm * 0.52).toFixed(2)})`;
-      glowCtx.beginPath();
-      glowCtx.arc((hw.x + hw.w * 0.5) * 0.5, (hw.y + hw.h * 0.5) * 0.5, 3.0, 0, TAU);
-      glowCtx.fill();
+        glowCtx.fillStyle = `rgba(255, 206, 148, ${(warm * 0.52).toFixed(2)})`;
+        glowCtx.beginPath();
+        glowCtx.arc((hw.x + hw.w * 0.5) * 0.5, (hw.y + hw.h * 0.5) * 0.5, 3.0, 0, TAU);
+        glowCtx.fill();
+      }
     }
 
     for (let i = 0; i < A.lamps.length; i++) {
       const lp = A.lamps[i];
-      const pulse = 0.9 + 0.1 * Math.sin(u * TAU * 4 + i * 2.3);
+      if (isLight) {
+        workCtx.fillStyle = '#EFE6D8';
+        workCtx.beginPath();
+        workCtx.arc(lp.x, lp.y, Math.max(1.3, 1.6 * scaleW), 0, TAU);
+        workCtx.fill();
+      } else {
+        const pulse = 0.9 + 0.1 * Math.sin(u * TAU * 4 + i * 2.3);
+        const cone = workCtx.createRadialGradient(lp.x, lp.baseY + 2, 1, lp.x, lp.baseY + 2, 18 * scaleW);
+        cone.addColorStop(0, `rgba(255, 222, 174, ${(0.28 * pulse).toFixed(3)})`);
+        cone.addColorStop(1, 'rgba(255, 222, 174, 0)');
+        workCtx.fillStyle = cone;
+        workCtx.beginPath();
+        workCtx.ellipse(lp.x, lp.baseY + 3, 18 * scaleW, 6.0 * scaleH, 0, 0, TAU);
+        workCtx.fill();
 
-      const cone = workCtx.createRadialGradient(lp.x, lp.baseY + 2, 1, lp.x, lp.baseY + 2, 18 * scaleW);
-      cone.addColorStop(0, `rgba(255, 222, 174, ${(0.28 * pulse).toFixed(3)})`);
-      cone.addColorStop(1, 'rgba(255, 222, 174, 0)');
-      workCtx.fillStyle = cone;
-      workCtx.beginPath();
-      workCtx.ellipse(lp.x, lp.baseY + 3, 18 * scaleW, 6.0 * scaleH, 0, 0, TAU);
-      workCtx.fill();
+        workCtx.fillStyle = '#FFF4E0';
+        workCtx.beginPath();
+        workCtx.arc(lp.x, lp.y, Math.max(1.4, 1.8 * scaleW), 0, TAU);
+        workCtx.fill();
 
-      workCtx.fillStyle = '#FFF4E0';
-      workCtx.beginPath();
-      workCtx.arc(lp.x, lp.y, Math.max(1.4, 1.8 * scaleW), 0, TAU);
-      workCtx.fill();
-
-      glowCtx.fillStyle = `rgba(255, 218, 162, ${(0.85 * pulse).toFixed(2)})`;
-      glowCtx.beginPath();
-      glowCtx.arc(lp.x * 0.5, lp.y * 0.5, 4.4, 0, TAU);
-      glowCtx.fill();
+        glowCtx.fillStyle = `rgba(255, 218, 162, ${(0.85 * pulse).toFixed(2)})`;
+        glowCtx.beginPath();
+        glowCtx.arc(lp.x * 0.5, lp.y * 0.5, 4.4, 0, TAU);
+        glowCtx.fill();
+      }
     }
 
     // 9. Grass
-    workCtx.strokeStyle = '#251D1F';
+    workCtx.strokeStyle = isLight ? '#2D3D35' : '#251D1F';
     workCtx.lineWidth = Math.max(1, 0.9 * scaleW);
     for (let i = 0; i < A.grass.length; i++) {
       const g = A.grass[i];
@@ -1431,7 +1624,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
 
     // 10. Particles
     if (isDrizzle) {
-      workCtx.strokeStyle = 'rgba(220, 206, 200, 0.24)';
+      workCtx.strokeStyle = isLight ? 'rgba(92, 110, 126, 0.28)' : 'rgba(220, 206, 200, 0.24)';
       workCtx.lineWidth = Math.max(0.8, 0.8 * scaleW);
       for (let i = 0; i < A.rain.length; i++) {
         const r = A.rain[i];
@@ -1451,7 +1644,9 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         const rx = W * (0.24 + hash1(i * 37.1) * 0.52);
         const ry = horizonY + 8 + hash1(i * 53.3) * (waterH - 18);
         const rad = (1 + cycle * 6.5) * scaleW;
-        workCtx.strokeStyle = `rgba(220, 201, 188, ${((1 - cycle) * 0.34).toFixed(3)})`;
+        workCtx.strokeStyle = isLight
+          ? `rgba(255, 252, 245, ${((1 - cycle) * 0.45).toFixed(3)})`
+          : `rgba(220, 201, 188, ${((1 - cycle) * 0.34).toFixed(3)})`;
         workCtx.beginPath();
         workCtx.ellipse(rx, ry, rad, rad * 0.28, 0, 0, TAU);
         workCtx.stroke();
@@ -1463,7 +1658,9 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         const my = m.y0 + Math.cos(u * TAU * m.freq + m.phase * 1.3) * m.ampY;
         const a = Math.max(0, Math.sin(u * TAU * (m.freq + 1) + m.phase));
         if (a > 0.15) {
-          workCtx.fillStyle = `rgba(255, 233, 199, ${(a * 0.65).toFixed(2)})`;
+          workCtx.fillStyle = isLight
+            ? `rgba(255, 250, 232, ${(a * 0.52).toFixed(2)})`
+            : `rgba(255, 233, 199, ${(a * 0.65).toFixed(2)})`;
           workCtx.fillRect(mx, my, Math.max(1, 1.2 * scaleW), Math.max(1, 1.2 * scaleH));
         }
       }
@@ -1473,7 +1670,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     if (state.style === 'oil') {
       const srcImg = workCtx.getImageData(0, 0, W, H);
       const dstImg = A.scratchImage;
-      applyOilFilter(srcImg.data, dstImg.data, W, H);
+      applyOilFilter(srcImg.data, dstImg.data, W, H, isLight);
       workCtx.putImageData(dstImg, 0, 0);
 
       const d = dstImg.data;
@@ -1501,7 +1698,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
         workCtx.fill();
 
         if (dab.highlight) {
-          workCtx.strokeStyle = `rgba(${Math.min(255, r + 28)},${Math.min(255, g + 22)},${Math.min(255, b + 16)},${(dab.alpha * 0.48).toFixed(2)})`;
+          workCtx.strokeStyle = `rgba(${Math.min(255, r + 24)},${Math.min(255, g + 20)},${Math.min(255, b + 14)},${(dab.alpha * 0.44).toFixed(2)})`;
           workCtx.lineWidth = 0.7;
           workCtx.beginPath();
           workCtx.moveTo(-dab.len * 0.36, -dab.thick * 0.28);
@@ -1512,25 +1709,27 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       }
       workCtx.restore();
 
-      workCtx.fillStyle = 'rgba(255, 244, 224, 0.88)';
-      for (let i = 0; i < A.lamps.length; i++) {
-        const lp = A.lamps[i];
-        workCtx.beginPath();
-        workCtx.arc(lp.x, lp.y, Math.max(1.3, 1.6 * scaleW), 0, TAU);
-        workCtx.fill();
+      if (!isLight) {
+        workCtx.fillStyle = 'rgba(255, 244, 224, 0.88)';
+        for (let i = 0; i < A.lamps.length; i++) {
+          const lp = A.lamps[i];
+          workCtx.beginPath();
+          workCtx.arc(lp.x, lp.y, Math.max(1.3, 1.6 * scaleW), 0, TAU);
+          workCtx.fill();
+        }
       }
     } else if (state.style === 'watercolor') {
       const srcImg = workCtx.getImageData(0, 0, W, H);
       const dstImg = A.scratchImage;
-      applyWatercolorFilter(srcImg.data, dstImg.data, W, H, paperTile);
+      applyWatercolorFilter(srcImg.data, dstImg.data, W, H, paperTile, isLight);
       workCtx.putImageData(dstImg, 0, 0);
 
       workCtx.save();
       workCtx.globalCompositeOperation = 'soft-light';
       const wash = workCtx.createRadialGradient(sunX, sunY, 8, sunX, sunY, W * 0.42);
-      wash.addColorStop(0, 'rgba(255, 240, 214, 0.45)');
-      wash.addColorStop(0.55, 'rgba(220, 185, 168, 0.16)');
-      wash.addColorStop(1, 'rgba(72, 58, 88, 0.18)');
+      wash.addColorStop(0, isLight ? 'rgba(255, 250, 236, 0.42)' : 'rgba(255, 240, 214, 0.45)');
+      wash.addColorStop(0.55, isLight ? 'rgba(232, 224, 212, 0.14)' : 'rgba(220, 185, 168, 0.16)');
+      wash.addColorStop(1, isLight ? 'rgba(130, 148, 168, 0.14)' : 'rgba(72, 58, 88, 0.18)');
       workCtx.fillStyle = wash;
       workCtx.fillRect(0, 0, W, H);
       workCtx.restore();
@@ -1538,6 +1737,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       const img = workCtx.getImageData(0, 0, W, H);
       const data = img.data;
       const u32 = new Uint32Array(data.buffer);
+      const activeLut = isLight ? lightLut : darkLut;
       const isPixel = state.style === 'pixel';
       const spread = isPixel ? 26 : 13;
 
@@ -1559,13 +1759,13 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
           const r = clampByte(data[idx] + dVal);
           const g = clampByte(data[idx + 1] + dVal);
           const b = clampByte(data[idx + 2] + dVal);
-          u32[i] = lut[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)];
+          u32[i] = activeLut[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)];
         }
       }
       workCtx.putImageData(img, 0, 0);
     }
 
-    // 12. Upscale & Finish
+    // 12. Upscale & Theme-Matched Surface Finish
     const cw = outCanvas.width;
     const ch = outCanvas.height;
     const srcAspect = W / H;
@@ -1580,12 +1780,13 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     } else {
       drawH = ch;
       drawW = ch * srcAspect;
-      drawX = -(drawW - cw) * state.focalX;
+      const effectiveFocalX = isCompactMobile ? 0.45 : state.focalX;
+      drawX = -(drawW - cw) * effectiveFocalX;
       drawY = 0;
     }
 
     outCtx.save();
-    outCtx.fillStyle = ANDMAREK_TOKENS.raisinBlack;
+    outCtx.fillStyle = isLight ? ANDMAREK_TOKENS.lightParchment : ANDMAREK_TOKENS.raisinBlack;
     outCtx.fillRect(0, 0, cw, ch);
 
     outCtx.imageSmoothingEnabled = state.style !== 'pixel';
@@ -1595,7 +1796,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     outCtx.globalCompositeOperation = 'screen';
     outCtx.imageSmoothingEnabled = true;
     const hasFilter = typeof outCtx.filter === 'string';
-    const bloomScale = state.style === 'watercolor' ? 0.72 : state.style === 'oil' ? 0.88 : 1.0;
+    const bloomScale =
+      (state.style === 'watercolor' ? 0.72 : state.style === 'oil' ? 0.88 : 1.0) * (isLight ? 0.65 : 1.0);
     if (hasFilter) {
       outCtx.filter = `blur(${Math.max(4, Math.round(cw * 0.007))}px)`;
       outCtx.globalAlpha = 0.50 * bloomScale;
@@ -1612,26 +1814,26 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
 
     if (state.style === 'oil' && linenPattern) {
       outCtx.globalCompositeOperation = 'overlay';
-      outCtx.globalAlpha = 0.46;
+      outCtx.globalAlpha = isLight ? 0.36 : 0.46;
       outCtx.fillStyle = linenPattern;
       outCtx.fillRect(0, 0, cw, ch);
 
       outCtx.globalCompositeOperation = 'soft-light';
-      outCtx.globalAlpha = 0.26;
+      outCtx.globalAlpha = isLight ? 0.16 : 0.26;
       const glaze = outCtx.createLinearGradient(0, 0, cw, ch);
-      glaze.addColorStop(0, 'rgba(255, 232, 198, 0.55)');
-      glaze.addColorStop(0.55, 'rgba(120, 96, 108, 0.15)');
-      glaze.addColorStop(1, 'rgba(32, 22, 24, 0.65)');
+      glaze.addColorStop(0, 'rgba(255, 240, 212, 0.55)');
+      glaze.addColorStop(0.55, 'rgba(130, 118, 120, 0.14)');
+      glaze.addColorStop(1, isLight ? 'rgba(140, 128, 118, 0.35)' : 'rgba(32, 22, 24, 0.65)');
       outCtx.fillStyle = glaze;
       outCtx.fillRect(0, 0, cw, ch);
     } else if (state.style === 'watercolor' && paperPattern) {
       outCtx.globalCompositeOperation = 'multiply';
-      outCtx.globalAlpha = 0.22;
+      outCtx.globalAlpha = isLight ? 0.18 : 0.22;
       outCtx.fillStyle = paperPattern;
       outCtx.fillRect(0, 0, cw, ch);
 
       outCtx.globalCompositeOperation = 'overlay';
-      outCtx.globalAlpha = 0.30;
+      outCtx.globalAlpha = isLight ? 0.28 : 0.30;
       outCtx.fillStyle = paperPattern;
       outCtx.fillRect(0, 0, cw, ch);
     }
@@ -1641,29 +1843,39 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     const vig = outCtx.createRadialGradient(
       cw * 0.52,
       ch * 0.48,
-      Math.min(cw, ch) * 0.28,
+      Math.min(cw, ch) * 0.30,
       cw * 0.5,
       ch * 0.5,
-      Math.max(cw, ch) * 0.78
+      Math.max(cw, ch) * 0.80
     );
     vig.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    vig.addColorStop(0.76, 'rgba(232, 218, 214, 1)');
-    vig.addColorStop(1, state.style === 'oil' ? 'rgba(148, 124, 124, 1)' : 'rgba(168, 144, 144, 1)');
+    vig.addColorStop(0.78, isLight ? 'rgba(246, 240, 232, 1)' : 'rgba(232, 218, 214, 1)');
+    vig.addColorStop(
+      1,
+      isLight ? 'rgba(218, 208, 196, 1)' : state.style === 'oil' ? 'rgba(148, 124, 124, 1)' : 'rgba(168, 144, 144, 1)'
+    );
     outCtx.fillStyle = vig;
     outCtx.fillRect(0, 0, cw, ch);
 
+    // Seamless bottom fade into site background (#F6EFE6 in light, #2D2424 in dark)
     outCtx.globalCompositeOperation = 'source-over';
     const edgeGrad = outCtx.createLinearGradient(0, ch * 0.76, 0, ch);
-    edgeGrad.addColorStop(0, 'rgba(45, 36, 36, 0)');
-    edgeGrad.addColorStop(0.65, 'rgba(45, 36, 36, 0.35)');
-    edgeGrad.addColorStop(1, 'rgba(45, 36, 36, 0.88)');
+    if (isLight) {
+      edgeGrad.addColorStop(0, 'rgba(246, 239, 230, 0)');
+      edgeGrad.addColorStop(0.65, 'rgba(246, 239, 230, 0.36)');
+      edgeGrad.addColorStop(1, 'rgba(246, 239, 230, 0.90)');
+    } else {
+      edgeGrad.addColorStop(0, 'rgba(45, 36, 36, 0)');
+      edgeGrad.addColorStop(0.65, 'rgba(45, 36, 36, 0.35)');
+      edgeGrad.addColorStop(1, 'rgba(45, 36, 36, 0.88)');
+    }
     outCtx.fillStyle = edgeGrad;
     outCtx.fillRect(0, ch * 0.76, cw, ch * 0.24);
 
     if (state.style !== 'oil' && state.style !== 'watercolor') {
       const grainFrame = grainFrames[Math.floor(frameIndex / 3) % grainFrames.length];
       outCtx.globalCompositeOperation = 'overlay';
-      outCtx.globalAlpha = state.style === 'riso' ? 0.22 : state.style === 'pixel' ? 0.14 : 0.16;
+      outCtx.globalAlpha = state.style === 'riso' ? 0.20 : state.style === 'pixel' ? 0.14 : 0.16;
       outCtx.imageSmoothingEnabled = false;
       outCtx.drawImage(grainFrame, 0, 0, cw, ch);
     }
@@ -1681,7 +1893,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       return;
     }
 
-    const interval = 1000 / state.fps;
+    const effectiveFps = isCompactMobile ? Math.min(state.fps, 24) : state.fps;
+    const interval = 1000 / effectiveFps;
     if (!lastFrameMs) {
       lastFrameMs = nowMs;
       renderFrame(elapsedSec);
@@ -1729,6 +1942,11 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     setWeather(nextWeather: DioramaWeather) {
       if (state.weather === nextWeather) return;
       state.weather = nextWeather;
+      renderFrame(elapsedSec);
+    },
+    setTheme(nextTheme: DioramaTheme) {
+      if (state.theme === nextTheme) return;
+      state.theme = nextTheme;
       renderFrame(elapsedSec);
     },
     setPaused(paused: boolean) {

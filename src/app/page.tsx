@@ -28,7 +28,7 @@ export default function Home() {
   };
 
   return (
-    <main className="bg-raisin-black flex min-h-screen flex-col items-center">
+    <main className="bg-raisin-black flex min-h-screen flex-col items-center pb-12 transition-colors duration-250">
       <div className="w-full">
         <Hero onUpdateLoadState={handleLoadedChange} />
       </div>
