@@ -24,7 +24,8 @@ const THEME_INIT_SCRIPT = `
     var params = new URLSearchParams(window.location.search);
     var q = params.get('theme');
     var stored = window.localStorage.getItem('andmarek-theme');
-    var theme = (q === 'light' || q === 'dark') ? q : (stored === 'light' || stored === 'dark') ? stored : 'dark';
+    var system = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    var theme = (q === 'light' || q === 'dark') ? q : (stored === 'light' || stored === 'dark') ? stored : system;
     document.documentElement.setAttribute('data-theme', theme);
   } catch (e) {}
 })();
