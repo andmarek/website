@@ -134,7 +134,9 @@ export default function DioramaHeader({
   return (
     <header
       className={[
-        'relative w-full overflow-hidden bg-raisin-black border-b border-wenge/40 transition-colors duration-300',
+        'relative w-full overflow-hidden bg-raisin-black transition-colors duration-300',
+        // Kerry Park fades into the page itself, so a rule would only draw a seam.
+        activeStyle === 'kerry' ? '' : 'border-b border-wenge/40',
         'h-[min(52vw,210px)] sm:h-[clamp(240px,calc(100vw/3.4),420px)]',
         className,
       ].join(' ')}
@@ -149,7 +151,7 @@ export default function DioramaHeader({
         ].join(' ')}
       />
       {showStyleSwitcher && (
-        <div className="absolute right-3 bottom-3 sm:right-5 sm:bottom-5 flex items-center gap-1 rounded-full bg-black/45 backdrop-blur-md px-1 py-1 font-mono text-xs text-[#f3e6d4] shadow-lg">
+        <div className="absolute right-3 bottom-3 sm:right-5 sm:bottom-5 flex items-center gap-1 rounded-full bg-[rgba(22,21,31,0.62)] backdrop-blur-md px-1 py-1 font-mono text-xs text-[#f3e6d4] shadow-lg">
           <button type="button" className={arrow} onClick={() => step(-1)} aria-label="Previous style">
             ‹
           </button>

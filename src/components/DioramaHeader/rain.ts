@@ -2,10 +2,10 @@
  * "Kerry Park" — the view from Queen Anne on a wet evening: the Needle close
  * by, downtown behind it, Elliott Bay and a ghost of Rainier through the cloud,
  * the park's steel sculpture against the sky, and rain on the terrace.
- * Blue hour under sodium light in dark mode, a grey drizzly afternoon in light.
+ * Blue hour in the rain in dark mode, a clear afternoon after it in light.
  */
 
-import { C, H, R, W, buf, clamp, continuousClock, dith, ellipse, gl, hash2, init, line, mixc, noise2, polygon, present, put } from './pix';
+import { C, H, R, W, buf, clamp, thr, continuousClock, dith, ellipse, gl, hash2, init, line, mixc, noise2, polygon, present, put } from './pix';
 import type { Post } from './pix';
 
 const HZ = 104; // the far shore across the bay
@@ -17,9 +17,12 @@ const FOCUS_X = 200;
 
 interface Pal extends Post {
   night: boolean;
+  wet: boolean;
   sky: number[];
   skyIdx: (x: number, y: number) => number;
-  ghost: number;
+  cloud: [number, number];
+  ghost: [number, number];
+  ghostA: number;
   land: number;
   crane: number;
   sea: number[];
@@ -41,73 +44,88 @@ interface Pal extends Post {
   rain: number;
   rainLit: number;
   mist: number;
+  bird: number;
+  page: string;
 }
 
+// Blue hour in the rain, in the site's own dark palette: plum-ink shadows,
+// mauve cloud lit rose from below by the city, and cream lamplight.
 const BLUE_HOUR: Pal = {
   night: true,
-  sky: R(['#161c29', '#1b2231', '#212a3a', '#283244', '#303b4d', '#3a4557', '#465061', '#535b69', '#636670', '#766f6f', '#8a7a6c']),
-  // Dark overhead, lit orange from below by the city where the cloud is lowest.
+  wet: true,
+  sky: R(['#17161f', '#1b1a25', '#201e2b', '#262433', '#2d2a3b', '#363145', '#41394f', '#4e4358', '#5d4e61', '#6e5968', '#80656f']),
   skyIdx: (x, y) => (y / HZ) * 6.2 + 3.2 * Math.exp(-(((x - 300) / 170) ** 2) - (((y - HZ) / 34) ** 2)),
-  ghost: C('#6f7686'),
-  land: C('#1d2430'),
-  crane: C('#5c4442'),
-  sea: R(['#121822', '#171f2b', '#1d2634', '#252f3e']),
-  seaGlint: C('#e7a862'),
-  tower: [C('#171d27'), C('#212834')],
-  winWarm: C('#f3c98c'),
-  winCool: C('#bcd2dc'),
+  cloud: [0, 0],
+  ghost: [C('#6e6880'), C('#6e6880')],
+  ghostA: 0.16,
+  land: C('#1c1b27'),
+  crane: C('#6a4a52'),
+  sea: R(['#15141e', '#1a1924', '#201e2b', '#272434']),
+  seaGlint: C('#ecbf98'),
+  tower: [C('#18171f'), C('#22202c')],
+  winWarm: C('#f3d3a8'),
+  winCool: C('#cfc4dc'),
   winRate: 0.4,
-  needle: [C('#141a23'), C('#2b3442'), C('#c9d6de')],
-  halo: C('#ffdca6'),
-  trees: R(['#0b1014', '#0f161a', '#141d21', '#1b262a']),
-  house: [C('#161d25'), C('#202833')],
-  homeWin: C('#f0bd78'),
-  sodium: C('#f4a457'),
-  steel: [C('#0d1116'), C('#4a525e')],
-  wall: [C('#3e4550'), C('#1e242c')],
-  deck: R(['#12161c', '#171c23', '#1d232b', '#252c35', '#2f3742']),
-  lamp: [C('#0f1318'), C('#ffd497')],
-  rain: C('#8796aa'),
-  rainLit: C('#ffd59c'),
-  mist: C('#56606f'),
-  vignette: '#5a6478',
-  vigAmt: 0.5,
-  lift: '#0a0d12',
+  needle: [C('#15141d'), C('#2e2b3a'), C('#dacfdc')],
+  halo: C('#ffe1ba'),
+  trees: R(['#100f17', '#15141d', '#1b1a25', '#23212f']),
+  house: [C('#18171f'), C('#23212c')],
+  homeWin: C('#f2c590'),
+  sodium: C('#efb28a'),
+  steel: [C('#0f0e15'), C('#4c4658')],
+  wall: [C('#34313f'), C('#24232f')],
+  deck: R(['#1c1b27', '#201f2c', '#242331', '#292837', '#2f2d3e']),
+  lamp: [C('#100f16'), C('#ffdaab')],
+  rain: C('#a096b0'),
+  rainLit: C('#ffdcae'),
+  mist: C('#584f67'),
+  bird: C('#17161f'),
+  page: '#262535',
+  vignette: '#6a5f7c',
+  vigAmt: 0.45,
+  lift: '#0b0a10',
   grain: 0.08,
   glow: [0.75, 0.45],
 };
 
-const GREY_DAY: Pal = {
+// A clear afternoon after the rain: blue sky, clouds drifting, Rainier out,
+// the bay glittering, and the terrace dry and warm in the site's cream.
+const SUNNY: Pal = {
   night: false,
-  sky: R(['#7d8a92', '#87939a', '#929da3', '#9da7ac', '#a8b1b5', '#b3bbbe', '#bec5c7', '#c8cecf', '#d1d6d6', '#d9dddc', '#e0e3e1']),
-  skyIdx: (_x, y) => (y / HZ) * 9.4,
-  ghost: C('#e4e8e8'),
-  land: C('#76828a'),
-  crane: C('#a5857c'),
-  sea: R(['#5f6d75', '#6a7880', '#76848b', '#839097']),
-  seaGlint: C('#dfe5e6'),
-  tower: [C('#5a656e'), C('#68737b')],
-  winWarm: C('#8a959c'),
-  winCool: C('#9aa6ad'),
-  winRate: 0.22,
-  needle: [C('#4b545c'), C('#626c74'), C('#e6eaea')],
-  halo: C('#eef0ee'),
-  trees: R(['#26332e', '#2f3e37', '#3a4a41', '#46574c']),
-  house: [C('#5e6870'), C('#727c83')],
-  homeWin: C('#8c979d'),
-  sodium: C('#c9ccc8'),
-  steel: [C('#2c3034'), C('#6c737a')],
-  wall: [C('#b7bbbb'), C('#868c8f')],
-  deck: R(['#4f575d', '#5a6268', '#666e74', '#737a80', '#81888d']),
-  lamp: [C('#3a3f44'), C('#a9b0b3')],
-  rain: C('#eef2f3'),
-  rainLit: C('#f6f7f5'),
-  mist: C('#d6dbdb'),
-  vignette: '#9aa3a8',
-  vigAmt: 0.36,
-  lift: '#101214',
-  grain: 0.07,
-  glow: [0.3, 0.18],
+  wet: false,
+  sky: R(['#5d84ab', '#698eb3', '#7698ba', '#84a3c2', '#93aeca', '#a3bad1', '#b3c6d8', '#c3d2de', '#d2dce3', '#dfe5e7', '#eaece8']),
+  skyIdx: (x, y) => (y / HZ) * 8.6 + 1.3 * Math.exp(-(((x - 540) / 140) ** 2) - ((y / 50) ** 2)),
+  cloud: [C('#bccada'), C('#fbfaf5')],
+  ghost: [C('#b8c4d3'), C('#f5f6f2')],
+  ghostA: 0.92,
+  land: C('#6e8296'),
+  crane: C('#c4705e'),
+  sea: R(['#3e6687', '#497192', '#557c9c', '#6388a6']),
+  seaGlint: C('#ffffff'),
+  tower: [C('#8392a3'), C('#b2bec9')],
+  winWarm: C('#c4d1dc'),
+  winCool: C('#dce6ed'),
+  winRate: 0.3,
+  needle: [C('#56606b'), C('#848e99'), C('#f3f2ee')],
+  halo: C('#f3f2ee'),
+  trees: R(['#2d4739', '#395743', '#4a6a4e', '#5f8159']),
+  house: [C('#9ba5ae'), C('#b9a894')],
+  homeWin: C('#d8e0e6'),
+  sodium: C('#d8d8d2'),
+  steel: [C('#30343a'), C('#7a8087')],
+  wall: [C('#ece5d9'), C('#d8cfc1')],
+  deck: R(['#d6ccbd', '#ddd4c6', '#e4dccf', '#eae3d8', '#efe9df']),
+  lamp: [C('#3a3f44'), C('#e9e9e3')],
+  rain: C('#ffffff'),
+  rainLit: C('#ffffff'),
+  mist: C('#ffffff'),
+  bird: C('#4b5661'),
+  page: '#f5f0e8',
+  vignette: '#c7bdb0',
+  vigAmt: 0.28,
+  lift: '#0c0b0a',
+  grain: 0.06,
+  glow: [0.25, 0.15],
 };
 
 /* ------------------------------------------------------------------ scene */
@@ -134,8 +152,26 @@ interface Scene {
   base: Uint32Array;
   baseGl: Uint8Array;
   homes: Array<[number, number]>;
+  sky: Uint8Array;
 }
 const scenes = new Map<boolean, Scene>();
+
+// Cumulus for the clear afternoon, drifting behind everything; same wrap trick as the fog.
+const CLOUD_H = 62;
+let cloudTile: Float32Array | null = null;
+function clouds(): Float32Array {
+  if (cloudTile) return cloudTile;
+  cloudTile = new Float32Array(MIST_W * CLOUD_H);
+  for (let y = 0; y < CLOUD_H; y++) {
+    const band = Math.pow(Math.sin((y / CLOUD_H) * Math.PI), 0.7);
+    for (let x = 0; x < MIST_W; x++) {
+      const f = (xx: number) => noise2(xx * 0.016 + 7, y * 0.085) * 0.65 + noise2(xx * 0.05, y * 0.17 + 3) * 0.35;
+      const n = f(x) + (f(x - MIST_W) - f(x)) * (x / MIST_W);
+      cloudTile[y * MIST_W + x] = clamp((n - 0.6) * 5) * band;
+    }
+  }
+  return cloudTile;
+}
 
 // Fog that drifts across the Needle's top and the towers, sampled from a wide tile.
 const MIST_W = 1152;
@@ -167,17 +203,29 @@ function paintScene(P: Pal): Scene {
     for (let x = 0; x < W; x++) {
       const deck = noise2(x * 0.009 + 3, y * 0.06) * 0.6 + noise2(x * 0.03, y * 0.11) * 0.4;
       const curtain = (noise2(x * 0.06 + y * 0.025, 5) - 0.5) * 0.7;
-      put(x, y, dith(x, y, P.skyIdx(x, y) + (deck - 0.5) * 1.8 + curtain, P.sky));
+      const v = P.wet ? P.skyIdx(x, y) + (deck - 0.5) * 1.8 + curtain : P.skyIdx(x, y) + (deck - 0.5) * 0.5;
+      put(x, y, dith(x, y, v, P.sky));
     }
   }
+  const skyOnly = buf.slice();
 
-  // Rainier, just a pale suggestion through the weather.
+  // Rainier: a pale suggestion through the rain, or out in full on a clear day,
+  // lit from the west with its glaciers streaking down from the summit.
   for (let x = 400; x < W; x++) {
     const u = (x - 478) / 104;
     if (Math.abs(u) >= 1) continue;
     const h = 40 * Math.pow(1 - Math.pow(Math.abs(u), 1.4), 2.2);
-    for (let y = Math.ceil(HZ - h); y < HZ - h + Math.max(3, h * 0.55); y++) {
-      blend(x, y, P.ghost, (P.night ? 0.16 : 0.32) * (0.6 + 0.4 * noise2(x * 0.2, y * 0.3)));
+    const top = HZ - h;
+    const bottom = P.wet ? top + Math.max(3, h * 0.55) : HZ;
+    for (let y = Math.ceil(top); y < bottom; y++) {
+      if (P.wet) {
+        blend(x, y, P.ghost[1], P.ghostA * (0.6 + 0.4 * noise2(x * 0.2, y * 0.3)));
+        continue;
+      }
+      const streak = noise2((x + (y - top) * 0.7 * Math.sign(u)) * 0.3, y * 0.2) - 0.5;
+      const lit = clamp(0.55 + u * 1.3 + streak * 0.9);
+      const c = dith(x, y, lit * 3, [P.ghost[0], mixc(P.ghost[0], P.ghost[1], 0.4), mixc(P.ghost[0], P.ghost[1], 0.75), P.ghost[1]]);
+      blend(x, y, c, P.ghostA * (1 - clamp((y - top) / (h + 1)) * 0.75));
     }
   }
 
@@ -346,7 +394,9 @@ function paintScene(P: Pal): Scene {
     }
   }
 
-  return { base: buf.slice(), baseGl: gl.slice(), homes };
+  const sky = new Uint8Array(W * H);
+  for (let i = 0; i < W * HZ; i++) sky[i] = buf[i] === skyOnly[i] ? 1 : 0;
+  return { base: buf.slice(), baseGl: gl.slice(), homes, sky };
 }
 
 /* ------------------------------------------------------------- animation */
@@ -361,13 +411,40 @@ function frame(t: number, P: Pal, S: Scene) {
   buf.set(S.base);
   gl.set(S.baseGl);
 
-  // Fog drifting across the top of the Needle and the towers.
-  const M = mist();
-  const off = Math.floor(t * 4);
-  for (let y = 0; y < MIST_H; y++) {
-    for (let x = 0; x < W; x++) {
-      const a = M[y * MIST_W + ((x + off) % MIST_W)];
-      if (a > 0) blend(x, MIST_Y + y, P.mist, a * (P.night ? 0.55 : 0.7));
+  if (P.wet) {
+    // Fog drifting across the top of the Needle and the towers.
+    const M = mist();
+    const off = Math.floor(t * 4);
+    for (let y = 0; y < MIST_H; y++) {
+      for (let x = 0; x < W; x++) {
+        const a = M[y * MIST_W + ((x + off) % MIST_W)];
+        if (a > 0) blend(x, MIST_Y + y, P.mist, a * 0.55);
+      }
+    }
+  } else {
+    // Clouds drifting behind the city, lit on top, with hard dithered edges.
+    const T = clouds();
+    const off = Math.floor(t * 2.5);
+    for (let y = 0; y < CLOUD_H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!S.sky[(y + 2) * W + x]) continue;
+        const tx = (x + off) % MIST_W;
+        const a = T[y * MIST_W + tx];
+        // A narrow dither band keeps the edges crisp instead of speckled.
+        if (a <= 0.14 + (thr(tx, y) - 0.5) * 0.1) continue;
+        const above = y > 2 ? T[(y - 3) * MIST_W + tx] : 0;
+        const lit = clamp(0.35 + (a - above) * 3 + (1 - y / CLOUD_H) * 0.4);
+        put(x, y + 2, dith(tx, y, lit * 2, [P.cloud[0], mixc(P.cloud[0], P.cloud[1], 0.55), P.cloud[1]]));
+      }
+    }
+    // Gulls riding the wind over the bay.
+    for (let i = 0; i < 3; i++) {
+      const gx = 640 - ((t * (9 + i * 4) + i * 260) % 760);
+      const gy = 58 + i * 11 + Math.sin(t * 0.6 + i * 2) * 4;
+      const flap = Math.sin(t * 6 + i * 2) > 0.2 ? 1 : 0;
+      line(gx - 3, gy - flap, gx - 1, gy, P.bird);
+      line(gx - 1, gy, gx + 1, gy, P.bird);
+      line(gx + 1, gy, gx + 3, gy - flap, P.bird);
     }
   }
 
@@ -398,6 +475,8 @@ function frame(t: number, P: Pal, S: Scene) {
       if (Math.sin(t * 0.21 + k * 1.7) > 0.8) put(hx + 1, hy + 1, P.house[0]);
     }
   }
+
+  if (!P.wet) return;
 
   // The lamp's reflection, smeared and trembling on the wet stone.
   const [lx] = LAMP;
@@ -484,7 +563,7 @@ const clock = continuousClock();
 export function drawKerryPark(ctx: CanvasRenderingContext2D, cw: number, ch: number, tSec: number, isLight: boolean): void {
   init();
   const t = clock(tSec);
-  const P = isLight ? GREY_DAY : BLUE_HOUR;
+  const P = isLight ? SUNNY : BLUE_HOUR;
   let S = scenes.get(isLight);
   if (!S) {
     S = paintScene(P);

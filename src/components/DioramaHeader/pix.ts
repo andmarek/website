@@ -48,7 +48,7 @@ export function noise2(x: number, y: number): number {
   return (a + (b - a) * xf) * (1 - yf) + (c + (d - c) * xf) * yf;
 }
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const thr = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] * 0.75 + hash2(x, y) * 0.25;
+export const thr = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] * 0.75 + hash2(x, y) * 0.25;
 
 /* ----------------------------------------------------------------- buffer */
 
@@ -173,6 +173,8 @@ export interface Post {
   lift: string;
   grain: number;
   glow: [number, number];
+  /** The page colour under the header; the bottom edge fades into it so no crop leaves a seam. */
+  page?: string;
 }
 
 /**
@@ -242,5 +244,16 @@ export function present(ctx: CanvasRenderingContext2D, cw: number, ch: number, t
   pat.setTransform(new DOMMatrix([2, 0, 0, 2, 0, 0]));
   ctx.fillStyle = pat;
   ctx.fillRect(0, 0, cw, ch);
+
+  if (P.page) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    const fade = ctx.createLinearGradient(0, ch * 0.8, 0, ch);
+    fade.addColorStop(0, `${P.page}00`);
+    fade.addColorStop(0.7, `${P.page}99`);
+    fade.addColorStop(1, P.page);
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, ch * 0.8, cw, ch * 0.2);
+  }
   ctx.restore();
 }
