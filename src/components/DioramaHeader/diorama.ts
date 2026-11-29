@@ -10,7 +10,19 @@
  *   - 'mist'       : Smooth atmospheric continuous-tone painting
  */
 
-export type DioramaStyle = 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist';
+import {
+  MEDIA_FPS,
+  MEDIA_WORK_SIZE,
+  drawPointillist,
+  isMediaStyle,
+  type MediaStyle,
+} from './media';
+import { drawWoodblock } from './woodblock';
+import { drawAlki } from './alki';
+import { drawKerryPark } from './rain';
+import { drawEngraving } from './engraving';
+
+export type DioramaStyle = 'kerry' | 'alki' | 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
 export type DioramaWeather = 'twilight' | 'drizzle';
 export type DioramaTheme = 'dark' | 'light';
 
@@ -1222,6 +1234,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   };
 
   const outCtx = outCanvas.getContext('2d', { alpha: false })!;
+  const paintSource = document.createElement('canvas');
+  const paintSourceCtx = paintSource.getContext('2d', { willReadFrequently: true })!;
   const darkLut = buildPaletteLUT(RISO_DARK_PALETTE_HEX);
   const lightLut = buildPaletteLUT(RISO_LIGHT_PALETTE_HEX);
   const grainFrames = buildGrainFrames(260, 110, 6);
@@ -1233,10 +1247,11 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   const assetsCache: Record<string, SceneAssets> = {};
   function getAssets(style: DioramaStyle, theme: DioramaTheme): SceneAssets {
     const tier = style === 'pixel' ? 'low' : style === 'oil' || style === 'watercolor' ? 'paint' : 'mid';
-    const key = `${tier}:${theme}`;
+    const [W, H] = isMediaStyle(style)
+      ? MEDIA_WORK_SIZE[style]
+      : tier === 'low' ? [448, 162] : tier === 'paint' ? [480, 172] : [640, 230];
+    const key = `${W}x${H}:${theme}`;
     if (!assetsCache[key]) {
-      const W = tier === 'low' ? 448 : tier === 'paint' ? 480 : 640;
-      const H = tier === 'low' ? 162 : tier === 'paint' ? 172 : 230;
       assetsCache[key] = createSceneAssets(W, H, theme);
     }
     return assetsCache[key];
@@ -1271,6 +1286,38 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   function renderFrame(tSec: number): void {
     resizeOutCanvas();
     if (!outCanvas.width || !outCanvas.height) return;
+
+    if (state.style === 'alki' || state.style === 'kerry') {
+      (state.style === 'alki' ? drawAlki : drawKerryPark)(outCtx, outCanvas.width, outCanvas.height, tSec, state.theme === 'light');
+      frameIndex++;
+      return;
+    }
+
+    if (state.style === 'pointillist') {
+      // Paint from a small, plain copy of the woodblock composition.
+      const dpr = outCanvas.width / Math.max(1, outCanvas.clientWidth);
+      const sw = Math.max(1, Math.round(outCanvas.width / 3));
+      const sh = Math.max(1, Math.round(outCanvas.height / 3));
+      if (paintSource.width !== sw || paintSource.height !== sh) {
+        paintSource.width = sw;
+        paintSource.height = sh;
+      }
+      const u = (tSec % LOOP_DURATION) / LOOP_DURATION;
+      drawWoodblock(paintSourceCtx, sw, sh, u, state.theme === 'light', isCompactMobile, dpr / 3, true);
+      const src = paintSourceCtx.getImageData(0, 0, sw, sh).data;
+      drawPointillist(outCtx, src, sw, sh, 0, 0, outCanvas.width, outCanvas.height, outCanvas.width, outCanvas.height, state.theme === 'light');
+      frameIndex++;
+      return;
+    }
+
+    if (state.style === 'woodblock' || state.style === 'etching') {
+      const dpr = outCanvas.width / Math.max(1, outCanvas.clientWidth);
+      const u = (tSec % LOOP_DURATION) / LOOP_DURATION;
+      const draw = state.style === 'woodblock' ? drawWoodblock : drawEngraving;
+      draw(outCtx, outCanvas.width, outCanvas.height, u, state.theme === 'light', isCompactMobile, dpr);
+      frameIndex++;
+      return;
+    }
 
     const isLight = state.theme === 'light';
     const A = getAssets(state.style, state.theme);
@@ -1797,7 +1844,11 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     outCtx.imageSmoothingEnabled = true;
     const hasFilter = typeof outCtx.filter === 'string';
     const bloomScale =
-      (state.style === 'watercolor' ? 0.72 : state.style === 'oil' ? 0.88 : 1.0) * (isLight ? 0.65 : 1.0);
+      (state.style === 'watercolor'
+        ? 0.72
+        : state.style === 'oil'
+          ? 0.88
+          : 1.0) * (isLight ? 0.65 : 1.0);
     if (hasFilter) {
       outCtx.filter = `blur(${Math.max(4, Math.round(cw * 0.007))}px)`;
       outCtx.globalAlpha = 0.50 * bloomScale;
@@ -1872,7 +1923,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     outCtx.fillStyle = edgeGrad;
     outCtx.fillRect(0, ch * 0.76, cw, ch * 0.24);
 
-    if (state.style !== 'oil' && state.style !== 'watercolor') {
+    if (state.style !== 'oil' && state.style !== 'watercolor' && !isMediaStyle(state.style)) {
       const grainFrame = grainFrames[Math.floor(frameIndex / 3) % grainFrames.length];
       outCtx.globalCompositeOperation = 'overlay';
       outCtx.globalAlpha = state.style === 'riso' ? 0.20 : state.style === 'pixel' ? 0.14 : 0.16;
@@ -1893,7 +1944,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       return;
     }
 
-    const effectiveFps = isCompactMobile ? Math.min(state.fps, 24) : state.fps;
+    const styleFps = isMediaStyle(state.style) ? Math.min(state.fps, MEDIA_FPS[state.style]) : state.fps;
+    const effectiveFps = isCompactMobile ? Math.min(styleFps, 24) : styleFps;
     const interval = 1000 / effectiveFps;
     if (!lastFrameMs) {
       lastFrameMs = nowMs;

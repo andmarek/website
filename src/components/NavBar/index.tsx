@@ -17,7 +17,7 @@ export default function NavBar(): React.JSX.Element {
     <nav className="sticky top-0 bg-raisin-black/95 backdrop-blur-sm px-4 sm:px-6 py-3.5 sm:py-4 w-full z-50 transition-colors duration-250">
       <div className="max-w-4xl mx-auto flex flex-row justify-between items-center gap-2 sm:gap-4">
         <Link
-          className="text-base sm:text-xl font-medium text-champagne-pink hover:text-papaya-whip transition-colors duration-200 tracking-tight shrink-0"
+          className="text-lg sm:text-2xl italic text-champagne-pink hover:text-papaya-whip transition-colors duration-200 tracking-tight shrink-0"
           href="/"
         >
           andmarek

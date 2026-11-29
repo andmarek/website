@@ -17,6 +17,9 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 const STORAGE_KEY = 'andmarek-theme';
+const SYSTEM_LIGHT = '(prefers-color-scheme: light)';
+
+const systemTheme = (): Theme => (window.matchMedia?.(SYSTEM_LIGHT).matches ? 'light' : 'dark');
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('dark');
@@ -39,11 +42,32 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    // Follow the system appearance live, unless the visitor picked a theme themselves.
+    const mq = window.matchMedia?.(SYSTEM_LIGHT);
+    if (!mq) return;
+    const onChange = () => {
+      try {
+        if (window.localStorage.getItem(STORAGE_KEY)) return;
+      } catch {
+        // Ignore storage errors
+      }
+      if (new URLSearchParams(window.location.search).get('theme')) return;
+      const next = systemTheme();
+      document.documentElement.setAttribute('data-theme', next);
+      setThemeState(next);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const setTheme = (next: Theme) => {
     setThemeState(next);
     document.documentElement.setAttribute('data-theme', next);
     try {
-      window.localStorage.setItem(STORAGE_KEY, next);
+      // Choosing the system's own theme goes back to following the system.
+      if (next === systemTheme()) window.localStorage.removeItem(STORAGE_KEY);
+      else window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
       // Ignore storage errors
     }

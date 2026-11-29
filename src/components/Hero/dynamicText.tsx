@@ -24,7 +24,7 @@ export default function DynamicText() {
   }, []);
 
   return (
-    <p className={`text-base sm:text-lg font-mono mt-3 text-chinese-violet tracking-normal transition-all duration-500 ease-in-out ${animation}`}>
+    <p className={`text-xl sm:text-2xl italic mt-2 text-chinese-violet transition-all duration-500 ease-in-out ${animation}`}>
       {phrases[index]}
     </p>
   );
