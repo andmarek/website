@@ -1,6 +1,5 @@
 import './globals.css'
 import type { Metadata } from 'next'
-import NavBar from "../components/NavBar";
 import { ThemeProvider } from "../components/ThemeProvider";
 import { Newsreader } from 'next/font/google';
 import { GeistMono } from 'geist/font/mono';
@@ -43,7 +42,6 @@ export default function RootLayout({
       </head>
       <body className={`${newsreader.className} antialiased bg-raisin-black`}>
         <ThemeProvider>
-          <NavBar />
           {children}
           <Analytics />
         </ThemeProvider>

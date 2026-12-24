@@ -31,6 +31,7 @@
 
 .rail .selection {
   position: absolute;
+  pointer-events: none;
   transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
 
@@ -38,11 +39,37 @@
   content: '';
   width: 40px;
   height: 40px;
-  background: currentColor;
+  background-color: currentColor;
   border-radius: 50%;
+  transition: transform 180ms ease-out, background-color 140ms, box-shadow 160ms;
 }
 
-.rail [aria-current] {
+.rail[data-sliding='true'] .selection::before {
+  background-color: #ffffff19;
+  background-image: radial-gradient(ellipse 70% 42% at var(--light) 0%, #ffffff80, transparent),
+    radial-gradient(ellipse 65% 30% at calc(100% - var(--light)) 100%, #ffffff52, transparent);
+  box-shadow: inset 0 1px 1px #ffffffcf, inset 0 -1px 1px #ffffff87,
+    inset 0 0 5px #ffffff4d, 0 3px 9px #0b192445, 0 0 15px #fff5dc28;
+  transform: scale(1.19);
+  -webkit-backdrop-filter: saturate(170%) brightness(1.12);
+  backdrop-filter: saturate(170%) brightness(1.12);
+}
+
+.rail a {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.rail[data-sliding='true'] .selection { transition: none; }
+.rail[data-sliding='true'] a { cursor: grabbing; }
+.rail[data-sliding='true'] a svg {
+  transition: transform 80ms ease-out;
+  transform: scale(calc(1 + .22 * var(--proximity)));
+  filter: drop-shadow(0 1px 2px rgb(var(--color-raisin-black) / .65));
+}
+
+.rail[data-sliding='false'] [aria-current] {
   color: rgb(var(--color-raisin-black));
 }
 
@@ -57,7 +84,7 @@
   transition: transform 200ms, color 300ms;
 }
 
-.rail :is(a, button):hover svg {
+.rail[data-sliding='false'] :is(a, button):hover svg {
   transform: scale(1.12);
 }
 
@@ -80,5 +107,6 @@
 :global(html[data-theme='light']) .rays { transform: rotate(45deg) scale(0.6); opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail * { transition: none !important; }
+  .rail *, .selection::before { transition: none !important; }
+  .rail[data-sliding='true'] a svg { transform: none; }
 }

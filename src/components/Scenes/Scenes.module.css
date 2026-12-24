@@ -18,6 +18,10 @@
   --blend: 1;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .viewport[data-preview='true'] .track { --duration: 155ms; }
+}
+
 .skyline, .panel {
   position: absolute;
   inset: 0;

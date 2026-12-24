@@ -1,6 +1,5 @@
 import type { Viewport } from 'next';
 import Link from 'next/link';
-import About from '../components/About';
 import Projects from '../components/Projects';
 import Scenes from '../components/Scenes';
 import DioramaHeader from '../components/DioramaHeader';
@@ -18,7 +17,7 @@ const profiles = [
 
 export default function Home() {
   return (
-    <Scenes about={<About />} projects={<Projects />}>
+    <Scenes projects={<Projects />}>
       <main id="home" className={styles.scene}>
         <DioramaHeader style="panorama">
           <Nameplate />

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { useTheme } from '../ThemeProvider';
 import styles from './NavBar.module.css';
 
@@ -11,24 +11,91 @@ const pages = [
   { href: '/projects', label: 'Projects', icon: 'M2 7V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20' },
 ];
 
-export default function NavBar() {
-  const pathname = usePathname();
-  const active = pages.findIndex(page => page.href === pathname);
+export default function NavBar({ active, onPreview }: {
+  active: number;
+  onPreview: (index: number | null) => void;
+}) {
+  const drag = useRef<{ id: number; x: number; y: number; top: number; step: number; center: number }>();
+  const hold = useRef<number>();
+  const moved = useRef(false);
+  const [position, setPosition] = useState<number | null>(null);
+  // Pull the lens gently toward each icon without delaying the pointer.
+  const lens = position === null ? active : position - .1 * Math.sin(2 * Math.PI * position);
+
+  useEffect(() => () => window.clearTimeout(hold.current), []);
+
+  function navigate(index: number) {
+    if (index !== active) window.history.pushState(null, '', pages[index].href);
+  }
+
+  function start(event: PointerEvent<HTMLAnchorElement>, index: number) {
+    if (!event.isPrimary || event.button !== 0) return;
+    moved.current = false;
+    if (active < 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const { top, height, left, width } = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      top: top - index * height, step: height, center: left + width / 2,
+    };
+    hold.current = window.setTimeout(() => {
+      moved.current = true;
+      setPosition(index);
+      onPreview(index);
+    }, 160);
+  }
+
+  function slide(event: PointerEvent<HTMLElement>) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    if (!moved.current && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
+    window.clearTimeout(hold.current);
+    moved.current = true;
+    const offset = (event.clientY - start.top) / start.step;
+    const outside = Math.abs(event.clientX - start.center) > 64 || offset < -.5 || offset >= pages.length;
+    return outside ? null : Math.max(0, Math.min(pages.length - 1, offset - .5));
+  }
+
+  function reset(event: PointerEvent<HTMLElement>, destination: number | null = null) {
+    if (drag.current?.id !== event.pointerId) return;
+    window.clearTimeout(hold.current);
+    drag.current = undefined;
+    setPosition(null);
+    // Keep the preview in place until Next commits the URL change.
+    onPreview(destination === active ? null : destination);
+  }
 
   const { theme, toggleTheme } = useTheme();
   const action = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
   return (
-    <nav aria-label="Main" className={styles.rail}>
+    <nav aria-label="Main" className={styles.rail} data-sliding={position !== null}
+      onPointerMove={event => {
+        const next = slide(event);
+        if (next === undefined) return;
+        setPosition(next);
+        onPreview(next === null ? null : Math.round(next));
+      }}
+      onPointerCancel={reset} onLostPointerCapture={reset}
+      onPointerUp={event => {
+        const next = slide(event);
+        const destination = next == null ? null : Math.round(next);
+        reset(event, destination);
+        if (destination !== null) navigate(destination);
+      }}>
       {active >= 0 && <span aria-hidden="true" className={styles.selection}
-        style={{ transform: `translateY(${active * 100}%)` }} />}
+        style={{ transform: `translateY(${lens * 100}%)`, '--light': `${18 + lens * 31}%` } as CSSProperties} />}
       {pages.map(({ href, label, icon }, index) => (
-        <Link key={href} href={href} title={label} aria-label={label}
+        <Link key={href} href={href} title={position === null ? label : undefined} aria-label={label}
           aria-current={active === index ? 'page' : undefined}
+          style={{ '--proximity': Math.max(0, 1 - Math.abs(lens - index)) } as CSSProperties}
+          draggable={false}
+          onPointerDown={event => start(event, index)}
           onClick={event => {
             if (active < 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
             event.preventDefault();
-            if (active !== index) window.history.pushState(null, '', href);
+            // Pointer capture sends the click back to the link where the slide began.
+            if (!moved.current || event.detail === 0) navigate(index);
           }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
         </Link>

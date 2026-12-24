@@ -1,13 +1,17 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useLayoutEffect, useRef, type ReactNode, type TouchEvent as ReactTouchEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent as ReactTouchEvent } from 'react';
+import NavBar from '../NavBar';
+import About from '../About';
 import styles from './Scenes.module.css';
 
 const routes = ['/', '/about', '/projects'];
 
-export default function Scenes({ children, about, projects }: { children: ReactNode; about: ReactNode; projects: ReactNode }) {
+export default function Scenes({ children, projects }: { children: ReactNode; projects: ReactNode }) {
   const active = routes.indexOf(usePathname());
+  const [preview, setPreview] = useState<number | null>(null);
+  const visible = preview ?? active;
   const viewport = useRef<HTMLDivElement>(null);
   const marketTrack = useRef<HTMLDivElement>(null);
   const ferryTrack = useRef<HTMLDivElement>(null);
@@ -21,11 +25,21 @@ export default function Scenes({ children, about, projects }: { children: ReactN
     ferryTrack.current?.removeAttribute('style');
   }
 
+  function scrollToTop(index: number) {
+    if (index === 1 && market.current) market.current.scrollTop = 0;
+    if (index === 2 && ferry.current) ferry.current.scrollTop = 0;
+  }
+
+  // Preview the destination without disturbing the current page's scroll.
+  useLayoutEffect(() => {
+    if (preview !== null && preview !== active) scrollToTop(preview);
+  }, [preview, active]);
+
   // Keep the dragged position until the new destination is committed.
   useLayoutEffect(() => {
     reset();
-    if (active === 1 && market.current) market.current.scrollTop = 0;
-    if (active === 2 && ferry.current) ferry.current.scrollTop = 0;
+    setPreview(null);
+    scrollToTop(active);
     const element = viewport.current;
     if (!element) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -88,18 +102,22 @@ export default function Scenes({ children, about, projects }: { children: ReactN
   }
 
   return (
-    <div ref={viewport} className={styles.viewport} onTouchStart={begin} onTouchEnd={release} onTouchCancel={reset}>
-      <div ref={marketTrack} className={styles.track} data-visible={active > 0}>
-        <div className={styles.skyline} {...{ inert: active !== 0 }}>
-          {children}
+    <>
+      <NavBar active={active} onPreview={setPreview} />
+      <div ref={viewport} className={styles.viewport} data-preview={preview !== null}
+        onTouchStart={begin} onTouchEnd={release} onTouchCancel={reset}>
+        <div ref={marketTrack} className={styles.track} data-visible={visible > 0}>
+          <div className={styles.skyline} {...{ inert: active !== 0 }}>
+            {children}
+          </div>
+          <div ref={market} className={styles.panel} {...{ inert: active !== 1 }}>
+            <About active={active === 1 || preview === 1} />
+          </div>
         </div>
-        <div ref={market} className={styles.panel} {...{ inert: active !== 1 }}>
-          {about}
+        <div ref={ferryTrack} className={styles.track} data-visible={visible === 2} {...{ inert: active !== 2 }}>
+          <div ref={ferry} className={styles.panel}>{projects}</div>
         </div>
       </div>
-      <div ref={ferryTrack} className={styles.track} data-visible={active === 2} {...{ inert: active !== 2 }}>
-        <div ref={ferry} className={styles.panel}>{projects}</div>
-      </div>
-    </div>
+    </>
   );
 }

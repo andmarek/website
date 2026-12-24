@@ -1,7 +1,6 @@
 'use client';
 
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
 import { useRef, useState } from 'react';
 import useSWR from 'swr';
 import { playlistUrl } from './playlist';
@@ -21,8 +20,7 @@ async function fetchTracks(url: string) {
   return items.flatMap(({ track }) => (track?.id && track.name ? [track] : []));
 }
 
-function TrackList() {
-  const active = usePathname() === '/about';
+function TrackList({ active }: { active: boolean }) {
   const { data, error } = useSWR(active ? '/api/spotify' : null, fetchTracks, {
     // Keep the cards in place while dissolving out of a scrolled playlist.
     keepPreviousData: true,
@@ -100,7 +98,7 @@ function TrackCards({ tracks }: { tracks: Track[] }) {
   );
 }
 
-export default function About() {
+export default function About({ active }: { active: boolean }) {
   return (
     <main id="about" className={styles.market}>
       <section className={styles.bio} aria-labelledby="about-heading">
@@ -131,7 +129,7 @@ export default function About() {
           </a>
         </div>
         <p>The songs I keep coming back to lately.</p>
-        <TrackList />
+        <TrackList active={active} />
       </section>
     </main>
   );
