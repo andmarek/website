@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@property --blend {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* simple line-clamp helpers without plugin */
 .line-clamp-2 {
 display: -webkit-box;
@@ -48,6 +54,29 @@ body {
   font-feature-settings: "kern", "liga", "onum";  /* old-style figures sit in running text */
 }
 
+/* Safari samples the page background for its bars. Fade the photo to that
+   same color inside the visible viewport, leaving the glass controls clear. */
+@media (pointer: coarse) {
+  html:has(.panorama), body:has(.panorama) {
+    background-color: #1b2b30;
+  }
+
+  html[data-theme="light"]:has(.panorama), html[data-theme="light"] body:has(.panorama) {
+    background-color: #b8b6af;
+  }
+
+  .panorama {
+    /* The canvas is taller than Safari's visible area with its toolbar open. */
+    --water-fade: black 78svh, #000e 83svh, #0008 89svh, #0002 95svh, transparent 99svh;
+  }
+
+  .panorama canvas {
+    mask-image: linear-gradient(transparent, #0009 7%, black 18%, var(--water-fade)),
+      radial-gradient(ellipse 80% 72%, black 55%, #0005 100%);
+    mask-composite: intersect;
+  }
+}
+
 /* Ensure headings have tighter tracking */
 h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.015em;
@@ -71,14 +100,4 @@ h1, h2, h3, h4, h5, h6 {
 .prose h3 {
   margin-top: 1.5em;
   margin-bottom: 0.5em;
-}
-
-.fadeIn {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.fadeOut {
-  opacity: 0;
-  transform: translateY(-20px);
 }

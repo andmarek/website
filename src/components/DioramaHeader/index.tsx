@@ -11,6 +11,7 @@ import {
 } from './diorama';
 
 const STYLE_LABELS: Record<DioramaStyle, string> = {
+  panorama: 'Elliott Bay',
   kerry: 'Kerry Park',
   alki: 'Alki',
   woodblock: 'Woodblock',
@@ -26,14 +27,13 @@ const VALID_STYLES = Object.keys(STYLE_LABELS) as DioramaStyle[];
 const VALID_WEATHERS: DioramaWeather[] = ['twilight', 'drizzle'];
 
 export interface DioramaHeaderProps {
+  children?: React.ReactNode;
   /** Visual treatment; see STYLE_LABELS for the list */
   style?: DioramaStyle;
   /** Atmospheric mood: 'twilight' | 'drizzle' */
   weather?: DioramaWeather;
   /** Target frame rate (default 30 on desktop, auto-capped at 24 on mobile) */
   fps?: number;
-  /** Render only on the homepage ('/') when mounted inside RootLayout */
-  homeOnly?: boolean;
   /** Show prev/next buttons for flipping through styles (for previewing) */
   showStyleSwitcher?: boolean;
   /** Optional extra Tailwind classes on the outer <header> */
@@ -48,24 +48,21 @@ export interface DioramaHeaderProps {
  *   ?style=oil|watercolor|riso|pixel|mist&weather=twilight|drizzle
  */
 export default function DioramaHeader({
+  children,
   style = 'oil',
   weather = 'twilight',
   fps = 30,
-  homeOnly = false,
   showStyleSwitcher = false,
   className = '',
 }: DioramaHeaderProps) {
-  const pathname = usePathname();
   const { theme } = useTheme();
+  const pathname = usePathname();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<DioramaController | null>(null);
   const [ready, setReady] = useState(false);
   const [activeStyle, setActiveStyle] = useState<DioramaStyle>(style);
 
-  const shouldRender = !homeOnly || pathname === '/';
-
   useEffect(() => {
-    if (!shouldRender) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -109,15 +106,16 @@ export default function DioramaHeader({
       controllerRef.current = null;
       setReady(false);
     };
-  }, [shouldRender, style, weather, fps]);
+  }, [style, weather, fps]);
 
   useEffect(() => {
     controllerRef.current?.setTheme(theme);
   }, [theme]);
 
-  if (!shouldRender) {
-    return null;
-  }
+  // The skyline stays behind the market so a reverse swipe can reveal it immediately.
+  useEffect(() => {
+    controllerRef.current?.setPaused(pathname !== '/');
+  }, [pathname]);
 
   const step = (dir: 1 | -1) => {
     const i = VALID_STYLES.indexOf(activeStyle);
@@ -134,10 +132,11 @@ export default function DioramaHeader({
   return (
     <header
       className={[
-        'relative w-full overflow-hidden bg-raisin-black transition-colors duration-300',
-        // Kerry Park fades into the page itself, so a rule would only draw a seam.
-        activeStyle === 'kerry' ? '' : 'border-b border-wenge/40',
-        'h-[min(52vw,210px)] sm:h-[clamp(240px,calc(100vw/3.4),420px)]',
+        'relative w-full overflow-hidden transition-colors duration-300',
+        activeStyle === 'panorama'
+          ? 'panorama h-[100lvh] min-h-[17rem]'
+          : 'bg-raisin-black h-[min(52vw,210px)] sm:h-[clamp(240px,calc(100vw/3.4),420px)]',
+        activeStyle !== 'panorama' && activeStyle !== 'kerry' ? 'border-b border-wenge/40' : '',
         className,
       ].join(' ')}
     >
@@ -146,10 +145,11 @@ export default function DioramaHeader({
         ref={canvasRef}
         className={[
           'block w-full h-full pointer-events-none select-none',
-          'transition-opacity duration-1000 ease-out',
+          'motion-safe:transition-opacity duration-1000 ease-out',
           ready ? 'opacity-100' : 'opacity-0',
         ].join(' ')}
       />
+      {children}
       {showStyleSwitcher && (
         <div className="absolute right-3 bottom-3 sm:right-5 sm:bottom-5 flex items-center gap-1 rounded-full bg-[rgba(22,21,31,0.62)] backdrop-blur-md px-1 py-1 font-mono text-xs text-[#f3e6d4] shadow-lg">
           <button type="button" className={arrow} onClick={() => step(-1)} aria-label="Previous style">

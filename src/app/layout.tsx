@@ -1,6 +1,5 @@
 import './globals.css'
 import type { Metadata } from 'next'
-import DioramaHeader from "../components/DioramaHeader";
 import NavBar from "../components/NavBar";
 import { ThemeProvider } from "../components/ThemeProvider";
 import { Newsreader } from 'next/font/google';
@@ -44,7 +43,6 @@ export default function RootLayout({
       </head>
       <body className={`${newsreader.className} antialiased bg-raisin-black`}>
         <ThemeProvider>
-          <DioramaHeader homeOnly style="kerry" />
           <NavBar />
           {children}
           <Analytics />

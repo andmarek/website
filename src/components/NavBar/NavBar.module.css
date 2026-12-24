@@ -1,0 +1,84 @@
+.rail {
+  touch-action: manipulation;
+  --step: clamp(46px, 6.5dvh, 58px);
+  position: fixed;
+  z-index: 50;
+  right: calc(env(safe-area-inset-right) + clamp(6px, 2vw, 36px));
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid #ffffff42;
+  background: linear-gradient(135deg, #ffffff21, transparent 45%, #ffffff0a), #15222d75;
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: inset 0 1px 1px #ffffff57, inset 0 -1px 1px #ffffff1f, 0 6px 24px #10192029;
+  color: rgb(var(--color-papaya-whip));
+}
+
+:global(html[data-theme='light']) .rail {
+  background-color: #fff8e97a;
+  border-color: #ffffff85;
+}
+
+.rail :is(a, button), .selection {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: var(--step);
+  position: relative;
+}
+
+.rail .selection {
+  position: absolute;
+  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.selection::before {
+  content: '';
+  width: 40px;
+  height: 40px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.rail [aria-current] {
+  color: rgb(var(--color-raisin-black));
+}
+
+.rail svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: transform 200ms, color 300ms;
+}
+
+.rail :is(a, button):hover svg {
+  transform: scale(1.12);
+}
+
+.rail button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 18px;
+  border-top: 1px solid currentColor;
+  opacity: 0.6;
+}
+
+.disc, .rays, .shadow {
+  transform-origin: center;
+  transition: transform 420ms ease-in-out, opacity 300ms;
+}
+
+:global(html[data-theme='dark']) .disc { transform: scale(0.55); }
+:global(html[data-theme='dark']) .shadow { transform: translate(9px, -9px); }
+:global(html[data-theme='light']) .rays { transform: rotate(45deg) scale(0.6); opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rail * { transition: none !important; }
+}

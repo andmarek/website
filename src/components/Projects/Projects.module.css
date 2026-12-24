@@ -1,0 +1,64 @@
+.sound {
+  --photo: url('/ferry-dark.webp');
+  --shade: 17 32 40;
+  --accent: #eebc90;
+  position: relative;
+  min-height: 100lvh;
+  background: rgb(var(--shade));
+  color: #fff4e3;
+}
+
+:global(html[data-theme='light']) .sound {
+  --photo: url('/ferry-light.webp');
+  --shade: 248 240 224;
+  --accent: #814631;
+  color: #1c3033;
+}
+
+.sound::before {
+  content: '';
+  display: block;
+  position: sticky;
+  top: 0;
+  height: 39vw;
+  margin-bottom: -39vw;
+  background: linear-gradient(90deg, rgb(var(--shade)), rgb(var(--shade) / .9) 42%, transparent 59%),
+    linear-gradient(transparent 67%, rgb(var(--shade)) 99%),
+    var(--photo) 79% center / cover no-repeat;
+}
+
+.sound section {
+  position: relative;
+  margin-left: 6vw;
+  width: min(42%, 35rem);
+  padding: clamp(4rem, 12svh, 9rem) 0 calc(4rem + env(safe-area-inset-bottom));
+}
+
+.sound h1 { font-size: clamp(3rem, 5vw, 4.5rem); line-height: 1; margin-bottom: 1.5rem; }
+.sound ul { border-top: 1px solid; }
+.sound a {
+  display: block;
+  padding: 1.35rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.sound h2 { font-size: clamp(1.4rem, 2vw, 1.85rem); line-height: 1.12; }
+.sound p { margin: .4rem 0 .65rem; font-size: 1.1rem; line-height: 1.3; }
+.sound small {
+  display: block;
+  font: .75rem/1.55 var(--font-geist-mono), monospace;
+  color: var(--accent);
+}
+.sound a:is(:hover, :focus-visible) h2 { color: var(--accent); }
+
+@media (max-aspect-ratio: 6/5), (max-width: 760px) {
+  .sound::before {
+    position: absolute;
+    width: 100%;
+    margin: 0;
+    height: min(40svh, 72vw);
+    background: linear-gradient(transparent 64%, rgb(var(--shade)) 99%),
+      var(--photo) 88% center / cover no-repeat;
+  }
+  .sound section { width: min(94vw - 4.5rem, 35rem); padding-top: min(35svh, 63vw); }
+  .sound small { font-size: .69rem; text-wrap: balance; }
+}

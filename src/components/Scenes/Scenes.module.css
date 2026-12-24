@@ -1,0 +1,98 @@
+.viewport {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  --blend: 0;
+  --duration: 270ms;
+  height: 100%;
+  transition: --blend var(--duration) cubic-bezier(.25, .55, .32, 1);
+}
+
+.track[data-visible='true'] {
+  --blend: 1;
+}
+
+.skyline, .panel {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+.viewport [inert] {
+  pointer-events: none;
+}
+
+.skyline {
+  touch-action: pan-x pinch-zoom;
+  transform-origin: 50% 85%;
+  transform: scale(calc(1 + .08 * var(--blend)));
+  filter: blur(calc(3px * var(--blend)));
+}
+
+.panel {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  opacity: var(--blend);
+}
+
+/* Let the existing reflections drift as the market gradually comes into focus. */
+:global(html[data-theme='dark']) .skyline {
+  transform-origin: 28% 70%;
+  transform: scale(calc(1 + .035 * var(--blend)));
+  filter: blur(calc(5px * var(--blend)));
+}
+
+:global(html[data-theme='dark']) .panel {
+  opacity: 1;
+  mask-image: linear-gradient(transparent 25%, #0002 37%, #000d 63%, black 75%);
+  mask-size: 100% 400%;
+  mask-position: 0 calc(100% * var(--blend));
+}
+
+/* A tinted copy one frame ahead catches the edge of the exposed film. */
+@supports (width: mod(round(1px, 1px), 2px)) {
+  :global(html[data-theme='light']) .panel,
+  :global(html[data-theme='light']) .track::after {
+    --frame: round(var(--blend) * 35, 1);
+    mask: url('/film-dissolve.webp') no-repeat;
+    mask-size: 600% 600%;
+    mask-position: calc(mod(var(--frame), 6) * 20%) calc(round(down, var(--frame) / 6, 1) * 20%);
+  }
+
+  :global(html[data-theme='light']) .track::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    --frame: min(35, round(var(--blend) * 35, 1) + 1);
+    background: linear-gradient(145deg, #ff703d, #ffcf88, #fc603f);
+    opacity: min(.85, var(--blend) * 8, (1 - var(--blend)) * 8);
+  }
+
+  :global(html[data-theme='light']) .panel {
+    z-index: 1;
+    opacity: 1;
+    /* Leave the destination usable even if the mask asset cannot load. */
+    mask-image: url('/film-dissolve.webp'), linear-gradient(rgb(0 0 0 / max(0, var(--blend) * 10 - 9)) 0 100%);
+  }
+}
+
+.skyline :global(.panorama) > div {
+  opacity: calc(1 - 3 * var(--blend));
+  transform: translateY(calc(-3svh * var(--blend)));
+}
+
+.panel > main > section {
+  opacity: calc(2.5 * var(--blend) - 1.5);
+  transform: translateY(calc(4svh * (1 - var(--blend))));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track { --duration: 0ms; }
+}

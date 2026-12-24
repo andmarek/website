@@ -1,0 +1,69 @@
+.scene {
+  --wash: 13 27 35;
+  color: #fff7e9;
+  text-shadow: 0 2px 12px rgb(var(--wash) / 0.6);
+}
+
+:global(html[data-theme='light']) .scene {
+  --wash: 251 243 227;
+  color: #192b30;
+}
+
+.scene header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(rgb(var(--wash) / 0.4), transparent 33%, transparent 77%, rgb(var(--wash) / 0.7));
+}
+
+@media (pointer: coarse) {
+  .scene header::before {
+    mask-image: linear-gradient(transparent, black 9%, var(--water-fade));
+  }
+}
+
+.nameplate, .profiles {
+  position: absolute;
+  inset-inline: 0;
+  text-align: center;
+}
+
+.nameplate {
+  top: calc(env(safe-area-inset-top) + 9svh);
+  left: calc(env(safe-area-inset-left) + 6vw);
+  text-align: left;
+  font-size: clamp(2rem, min(10vw, 8svh), 5rem);
+}
+
+.nameplate p {
+  font-size: clamp(1.2rem, 0.43em, 2rem);
+  margin-top: 0.2em;
+}
+
+@media (orientation: landscape) {
+  .nameplate {
+    top: 5.75svh;
+    font-size: clamp(2rem, 7svh, 5rem);
+  }
+}
+
+.profiles {
+  /* Fill behind Safari's toolbar, but keep links above it even when expanded. */
+  bottom: calc(100lvh - 100svh + max(4svh, env(safe-area-inset-bottom)) + clamp(28px, 5svh, 48px));
+  display: flex;
+  justify-content: center;
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+}
+
+.profiles a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding-inline: clamp(0.5rem, 2.5vw, 1.35rem);
+  text-underline-offset: 0.25em;
+}
+
+.profiles a:hover, .profiles a:focus-visible {
+  text-decoration: underline;
+}

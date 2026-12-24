@@ -21,8 +21,9 @@ import { drawWoodblock } from './woodblock';
 import { drawAlki } from './alki';
 import { drawKerryPark } from './rain';
 import { drawEngraving } from './engraving';
+import { drawPanorama } from './panorama';
 
-export type DioramaStyle = 'kerry' | 'alki' | 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
+export type DioramaStyle = 'panorama' | 'kerry' | 'alki' | 'oil' | 'watercolor' | 'riso' | 'pixel' | 'mist' | MediaStyle;
 export type DioramaWeather = 'twilight' | 'drizzle';
 export type DioramaTheme = 'dark' | 'light';
 
@@ -1283,9 +1284,33 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     }
   }
 
+  const panoramas: Partial<Record<DioramaTheme | 'fir', HTMLImageElement>> = {};
+  function loadLayer(layer: DioramaTheme | 'fir') {
+    const cached = panoramas[layer];
+    if (cached) return cached;
+    const image = new Image();
+    panoramas[layer] = image;
+    image.onload = image.onerror = () => {
+      if (!destroyed) renderFrame(elapsedSec);
+    };
+    image.src = layer === 'fir' ? '/fir.webp' : `/seattle-${layer}.webp`;
+    return image;
+  }
+
   function renderFrame(tSec: number): void {
     resizeOutCanvas();
     if (!outCanvas.width || !outCanvas.height) return;
+
+    if (state.style === 'panorama') {
+      const image = loadLayer(state.theme);
+      const fir = loadLayer('fir');
+      if (image.naturalWidth && image.complete) {
+        drawPanorama(outCtx, image, fir, tSec, state.theme === 'light');
+      } else if (image.complete) {
+        drawKerryPark(outCtx, outCanvas.width, outCanvas.height, tSec, state.theme === 'light');
+      }
+      return;
+    }
 
     if (state.style === 'alki' || state.style === 'kerry') {
       (state.style === 'alki' ? drawAlki : drawKerryPark)(outCtx, outCanvas.width, outCanvas.height, tSec, state.theme === 'light');
@@ -1965,7 +1990,7 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   if (typeof IntersectionObserver !== 'undefined') {
     io = new IntersectionObserver(
       (entries) => {
-        isVisible = entries[0]?.isIntersecting ?? true;
+        isVisible = entries[0].intersectionRatio > 0;
       },
       { threshold: 0.01 }
     );
