@@ -59,7 +59,7 @@
 .playlist p { margin: .35rem 0 1.25rem; opacity: .85; }
 
 .tracks {
-  --card: min(82%, 18rem);
+  --card: calc(50% - .5rem);
   position: relative;
   display: flex;
   gap: 1rem;
@@ -117,6 +117,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .tracks { scroll-behavior: smooth; }
   .positions button::before { transition: width 160ms ease, opacity 160ms ease; }
+}
+
+@media (max-width: 1000px), (max-aspect-ratio: 6/5) {
+  .tracks { --card: min(82%, 18rem); }
 }
 
 @media (max-aspect-ratio: 6/5), (max-width: 760px) {

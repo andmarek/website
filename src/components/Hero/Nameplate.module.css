@@ -42,6 +42,11 @@
 }
 
 @media (orientation: landscape) {
+  .scene header::before {
+    background: radial-gradient(ellipse 45% 34% at 9% 7%, rgb(var(--wash) / .55), transparent),
+      linear-gradient(transparent 72%, rgb(var(--wash) / .75));
+  }
+
   .nameplate {
     top: 5.75svh;
     font-size: clamp(2rem, 7svh, 5rem);

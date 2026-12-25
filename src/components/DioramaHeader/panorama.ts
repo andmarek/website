@@ -95,7 +95,8 @@ export function drawPanorama(ctx: CanvasRenderingContext2D, image: HTMLImageElem
   if (!fir.complete || !fir.naturalWidth) return;
   function branch(side: number, top: number, span: number, angle: number, lag: number) {
     const wind = 0.025 * Math.sin(phase * 6 + lag) + 0.012 * Math.sin(phase * 13 + lag * 2);
-    const size = width * span;
+    // Keep the near boughs clear of the nameplate on ultrawide screens.
+    const size = Math.min(width, height * 1.6) * span;
     ctx.save();
     ctx.translate(side === 1 ? 0 : width, height * top);
     ctx.scale(side, 1);

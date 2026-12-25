@@ -25,6 +25,14 @@ const THEME_INIT_SCRIPT = `
     var system = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     var theme = (q === 'light' || q === 'dark') ? q : (stored === 'light' || stored === 'dark') ? stored : system;
     document.documentElement.setAttribute('data-theme', theme);
+    if (location.pathname === '/' && !params.has('style')) {
+      var skyline = document.createElement('link');
+      skyline.rel = 'preload';
+      skyline.as = 'image';
+      skyline.fetchPriority = 'high';
+      skyline.href = '/seattle-' + theme + '.webp';
+      document.head.appendChild(skyline);
+    }
   } catch (e) {}
 })();
 `;

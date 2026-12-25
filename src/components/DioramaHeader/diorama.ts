@@ -1237,13 +1237,18 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
   const outCtx = outCanvas.getContext('2d', { alpha: false })!;
   const paintSource = document.createElement('canvas');
   const paintSourceCtx = paintSource.getContext('2d', { willReadFrequently: true })!;
-  const darkLut = buildPaletteLUT(RISO_DARK_PALETTE_HEX);
-  const lightLut = buildPaletteLUT(RISO_LIGHT_PALETTE_HEX);
-  const grainFrames = buildGrainFrames(260, 110, 6);
-  const linenTile = buildLinenCanvasTile(192);
-  const paperTile = buildColdPressPaperTile(160);
-  const linenPattern = outCtx.createPattern(linenTile, 'repeat');
-  const paperPattern = outCtx.createPattern(paperTile.canvas, 'repeat');
+  function buildPaintMaterials() {
+    const paperTile = buildColdPressPaperTile(160);
+    return {
+      darkLut: buildPaletteLUT(RISO_DARK_PALETTE_HEX),
+      lightLut: buildPaletteLUT(RISO_LIGHT_PALETTE_HEX),
+      grainFrames: buildGrainFrames(260, 110, 6),
+      linenPattern: outCtx.createPattern(buildLinenCanvasTile(192), 'repeat'),
+      paperTile,
+      paperPattern: outCtx.createPattern(paperTile.canvas, 'repeat'),
+    };
+  }
+  let materials: ReturnType<typeof buildPaintMaterials> | undefined;
 
   const assetsCache: Record<string, SceneAssets> = {};
   function getAssets(style: DioramaStyle, theme: DioramaTheme): SceneAssets {
@@ -1271,13 +1276,16 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
     Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function resizeOutCanvas(): void {
-    const rect = outCanvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    isCompactMobile = rect.width < 640;
+    // Measure the layout, not the animated zoom applied by the scene transition.
+    const { clientWidth, clientHeight } = outCanvas;
+    if (!clientWidth || !clientHeight) return;
+    isCompactMobile = clientWidth < 640;
     const maxDpr = isCompactMobile ? 1.5 : 2;
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-    const tw = Math.max(1, Math.round(rect.width * dpr));
-    const th = Math.max(1, Math.round(rect.height * dpr));
+    // The panorama source is 1922px wide. Avoid redrawing a 4K upscale every frame.
+    const limit = state.style === 'panorama' ? Math.max(1, 1922 / clientWidth) : maxDpr;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr, limit);
+    const tw = Math.max(1, Math.round(clientWidth * dpr));
+    const th = Math.max(1, Math.round(clientHeight * dpr));
     if (outCanvas.width !== tw || outCanvas.height !== th) {
       outCanvas.width = tw;
       outCanvas.height = th;
@@ -1344,6 +1352,8 @@ export function mountDioramaHeader(outCanvas: HTMLCanvasElement, options: Dioram
       return;
     }
 
+    const { darkLut, lightLut, grainFrames, linenPattern, paperTile, paperPattern } =
+      materials ??= buildPaintMaterials();
     const isLight = state.theme === 'light';
     const A = getAssets(state.style, state.theme);
     const { W, H, horizonY, waterBottomY, sunX, sunY, scaleW, scaleH, workCtx, glowCtx } = A;

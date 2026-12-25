@@ -109,7 +109,8 @@ export default function DioramaHeader({
   }, [style, weather, fps]);
 
   useEffect(() => {
-    controllerRef.current?.setTheme(theme);
+    // The pre-paint theme can differ from React's initial dark default.
+    if (document.documentElement.dataset.theme === theme) controllerRef.current?.setTheme(theme);
   }, [theme]);
 
   // The skyline stays behind the market so a reverse swipe can reveal it immediately.
@@ -145,7 +146,7 @@ export default function DioramaHeader({
         ref={canvasRef}
         className={[
           'block w-full h-full pointer-events-none select-none',
-          'motion-safe:transition-opacity duration-1000 ease-out',
+          'motion-safe:transition-opacity duration-300 ease-out',
           ready ? 'opacity-100' : 'opacity-0',
         ].join(' ')}
       />
