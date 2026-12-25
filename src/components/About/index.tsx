@@ -100,20 +100,30 @@ function TrackCards({ tracks }: { tracks: Track[] }) {
 
 export default function About({ active }: { active: boolean }) {
   return (
-    <main id="about" className={styles.market}>
+    <main id="about" className={styles.about}>
+      <div className={styles.photos} aria-hidden="true" data-active={active}>
+        <span />
+        <span />
+      </div>
       <section className={styles.bio} aria-labelledby="about-heading">
         <h1 id="about-heading">about</h1>
         <p>
-          I’m Andrew, a software engineer living in Seattle. At Optum, I build analytics tools for
-          healthcare support engineers.
+          I’m Andrew. I’m from Chicago, spent a few years in Iowa, and now call Seattle home.
         </p>
+        <div className={styles.trail} aria-hidden="true" />
         <p>
-          I’m from Chicago and spent a few years in Iowa, where I earned my degree in software
-          engineering at Iowa State University.
+          I studied software engineering at Iowa State University. These days I work at Optum,
+          where I build analytics tools for healthcare support engineers.
         </p>
+        <div className={styles.marathon} aria-hidden="true" />
         <p>
-          I run long-distance races and love following the sport. You can follow my training on{' '}
+          I love distance running, both racing and following the sport. I’ve run everything from
+          the trails in Roslyn to the Tokyo Marathon. You can follow my training on{' '}
           <a href="https://www.strava.com/athletes/16371872">Strava</a>.
+        </p>
+        <div className={styles.mirrors} aria-hidden="true" />
+        <p>
+          I love listening to music. Here are ten songs I’ve had on repeat lately.
         </p>
       </section>
       <section className={styles.playlist} aria-labelledby="playlist-heading">
@@ -128,7 +138,6 @@ export default function About({ active }: { active: boolean }) {
             Spotify
           </a>
         </div>
-        <p>The songs I keep coming back to lately.</p>
         <TrackList active={active} />
       </section>
     </main>

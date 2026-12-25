@@ -1,27 +1,70 @@
-.market {
-  --photo: url('/market-dark.webp');
+.about {
+  --photo: url('/andrew-roslyn-trail.webp') center 38%;
+  --next-photo: url('/andrew-bridge.webp') center 45%;
+  --portrait: url('/andrew-cat-seated.webp') center 15%;
+  --tint: rgb(12 26 36 / .14);
   --shade: 18 25 28;
   position: relative;
   min-height: 100lvh;
+  overflow: clip;
   color: #fff4e3;
   background-color: rgb(var(--shade));
 }
 
-:global(html[data-theme='light']) .market {
-  --photo: url('/market-light.webp');
+:global(html[data-theme='light']) .about {
+  --photo: url('/andrew-bridge.webp') center 45%;
+  --next-photo: url('/andrew-tokyo.webp') center top;
+  --tint: rgb(255 215 152 / .12);
   --shade: 248 240 224;
   color: #1c3033;
 }
 
-.market::before {
-  content: '';
-  display: block;
+.photos {
   position: sticky;
   top: 0;
   height: 100lvh;
   margin-bottom: -100lvh;
-  background: linear-gradient(90deg, rgb(var(--shade) / .96), rgb(var(--shade) / .84) 39%, transparent 69%),
-    var(--photo) 88% top / cover no-repeat;
+  width: 62%;
+  margin-left: auto;
+  background: var(--photo) / cover no-repeat;
+  pointer-events: none;
+}
+
+.photos span, .photos::after {
+  position: absolute;
+  inset: 0;
+}
+
+.photos::after {
+  content: '';
+  background: linear-gradient(90deg, rgb(var(--shade)), rgb(var(--shade) / .9) 12%, transparent 47%),
+    linear-gradient(transparent 74%, rgb(var(--shade) / .6)),
+    linear-gradient(var(--tint), var(--tint));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .photos span:first-child {
+    background: var(--next-photo) / cover no-repeat;
+    animation: middle-photo 18s ease-in-out infinite;
+  }
+
+  .photos span:last-child {
+    background: var(--portrait) / cover no-repeat;
+    animation: last-photo 18s ease-in-out infinite;
+  }
+
+  .photos[data-active='false'] span { animation-play-state: paused; }
+}
+
+/* Six seconds per photo, including a 900ms dissolve. Hide the middle layer under the last. */
+@keyframes middle-photo {
+  0%, 28.333%, 72%, 100% { opacity: 0; }
+  33.333%, 67% { opacity: 1; }
+}
+
+@keyframes last-photo {
+  0%, 61.667%, 100% { opacity: 0; }
+  66.667%, 95% { opacity: 1; }
 }
 
 .bio, .playlist {
@@ -52,11 +95,11 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  margin-bottom: 1rem;
 }
 
 .heading h2 { font-size: clamp(2rem, 3vw, 3rem); line-height: 1; }
 .heading a { font-size: 1rem; padding-block: .65rem; }
-.playlist p { margin: .35rem 0 1.25rem; opacity: .85; }
 
 .tracks {
   --card: calc(50% - .5rem);
@@ -124,15 +167,39 @@
 }
 
 @media (max-aspect-ratio: 6/5), (max-width: 760px) {
-  .market::before {
+  .about {
+    --photo: url('/andrew-racing.webp') center top;
+    --portrait: url('/andrew-cat.webp') center 38%;
+  }
+
+  :global(html[data-theme='light']) .about {
+    --next-photo: url('/andrew-racing.webp') center top;
+  }
+
+  .photos {
     position: absolute;
     width: 100%;
+    height: min(59svh, 112vw);
     margin: 0;
-    background: linear-gradient(transparent min(15svh, 30vw), rgb(var(--shade) / .93) min(40svh, 78vw), rgb(var(--shade)) min(75svh, 124vw)),
-      var(--photo) 97% top / auto min(76svh, 125vw) no-repeat;
+  }
+
+  .photos::after {
+    background: linear-gradient(transparent 37%, rgb(var(--shade) / .84) 69%, rgb(var(--shade)) 98%),
+      linear-gradient(var(--tint), var(--tint));
   }
 
   .bio, .playlist { width: min(94vw - 4.5rem, 35rem); }
-  .bio { padding: min(35svh, 56vw) 0 2rem; font-size: 1.125rem; }
-  .playlist { font-size: 1.05rem; padding-top: 1.5rem; }
+  .bio { padding: min(39svh, 74vw) 0 .75rem; font-size: 1.125rem; }
+  .trail { --scene: url('/andrew-roslyn-wide.webp') center 88%; }
+  .marathon { --scene: url('/andrew-tokyo.webp') center top; }
+  .mirrors { --scene: url('/andrew-mirrors.webp') center 58%; }
+
+  .trail, .marathon, .mirrors {
+    width: 100vw;
+    height: min(65vw, 20rem);
+    margin: 1rem 0 0 -6vw;
+    background: linear-gradient(rgb(var(--shade)), transparent 32%, transparent 74%, rgb(var(--shade))),
+      linear-gradient(var(--tint), var(--tint)), var(--scene) / cover no-repeat;
+  }
+  .playlist { font-size: 1.05rem; padding-top: 1.5rem; border-top: 0; }
 }
