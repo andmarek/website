@@ -6,23 +6,60 @@ import { useTheme } from '../ThemeProvider';
 import styles from './NavBar.module.css';
 
 const pages = [
-  { href: '/', label: 'Home', icon: 'M3 10 12 2.5 21 10v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z' },
-  { href: '/about', label: 'About', icon: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0Z' },
-  { href: '/projects', label: 'Projects', icon: 'M2 7V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20' },
+  { href: '/', label: 'Home', outline: 'M2 20L11 4Q12 2 13 4L22 20Z', detail: 'M7 12L11 14L14 11L17 12M12 20V17' },
+  { href: '/about', label: 'About', outline: 'M3 11C3 5 6 2.5 12 2.5S21 5 21 11V13C21 19 18 21.5 12 21.5S3 19 3 13Z', detail: 'M8.5 9.5V11M15.5 9.5V11M9 15Q12 18 15 15' },
+  { href: '/projects', label: 'Projects', outline: 'M12 2L21 7V17L12 22L3 17V7Z', detail: 'M3 7L12 12L21 7M12 12V22M7.5 4.5L16.5 9.5' },
 ];
+
+// Sample each contour once. Bending the strokes directly also works on Safari,
+// where a displacement filter can't reliably sample the backdrop.
+function sampleIcons() {
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  function sample(contour: string) {
+    path.setAttribute('d', contour);
+    const length = path.getTotalLength();
+    const steps = Math.ceil(length * 2);
+    return Array.from({ length: steps + 1 }, (_, i) => path.getPointAtLength(length * i / steps));
+  }
+  return pages.map(({ outline, detail }) => ({
+    outline: [sample(outline)],
+    detail: detail.split(/(?=M)/).map(sample),
+  }));
+}
+
+function refract(contours: DOMPoint[][], offset: number, stretch: number) {
+  // Map the moving 55px lens into the 24-unit viewBox of each 22px icon.
+  const center = 12 + offset * 24 / 22;
+  const rx = 30 * (1 - .08 * stretch);
+  const ry = 30 * (1 + .12 * stretch);
+  return contours.map(points => 'M' + points.map(({ x, y }) => {
+    const dx = x - 12;
+    const dy = y - center;
+    const radius = Math.hypot(dx / rx, dy / ry);
+    // Magnify the center and compress the outer ring back to its original boundary.
+    const bend = .29 * Math.max(0, 1 - radius ** 4) ** 2;
+    return `${(x + dx * bend).toFixed(2)} ${(y + dy * bend).toFixed(2)}`;
+  }).join(' ')).join('');
+}
 
 export default function NavBar({ active, onPreview }: {
   active: number;
   onPreview: (index: number | null) => void;
 }) {
-  const drag = useRef<{ id: number; x: number; y: number; top: number; step: number; center: number }>();
+  const contours = useRef<ReturnType<typeof sampleIcons>>();
+  const drag = useRef<{ id: number; x: number; y: number; top: number; step: number; center: number; time: number }>();
   const hold = useRef<number>();
+  const settle = useRef<number>();
   const moved = useRef(false);
   const [position, setPosition] = useState<number | null>(null);
+  const [stretch, setStretch] = useState(0);
   // Pull the lens gently toward each icon without delaying the pointer.
-  const lens = position === null ? active : position - .1 * Math.sin(2 * Math.PI * position);
+  const lens = position === null ? active : position - .05 * Math.sin(2 * Math.PI * position);
 
-  useEffect(() => () => window.clearTimeout(hold.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(hold.current);
+    window.clearTimeout(settle.current);
+  }, []);
 
   function navigate(index: number) {
     if (index !== active) window.history.pushState(null, '', pages[index].href);
@@ -32,10 +69,12 @@ export default function NavBar({ active, onPreview }: {
     if (!event.isPrimary || event.button !== 0) return;
     moved.current = false;
     if (active < 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) contours.current = undefined;
+    else contours.current ??= sampleIcons();
     const { top, height, left, width } = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
-      id: event.pointerId, x: event.clientX, y: event.clientY,
+      id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp,
       top: top - index * height, step: height, center: left + width / 2,
     };
     hold.current = window.setTimeout(() => {
@@ -59,6 +98,8 @@ export default function NavBar({ active, onPreview }: {
   function reset(event: PointerEvent<HTMLElement>, destination: number | null = null) {
     if (drag.current?.id !== event.pointerId) return;
     window.clearTimeout(hold.current);
+    window.clearTimeout(settle.current);
+    setStretch(0);
     drag.current = undefined;
     setPosition(null);
     // Keep the preview in place until Next commits the URL change.
@@ -72,7 +113,14 @@ export default function NavBar({ active, onPreview }: {
     <nav aria-label="Main" className={styles.rail} data-sliding={position !== null}
       onPointerMove={event => {
         const next = slide(event);
-        if (next === undefined) return;
+        const previous = drag.current;
+        if (next === undefined || !previous) return;
+        const speed = Math.abs(event.clientY - previous.y) / Math.max(8, event.timeStamp - previous.time);
+        previous.y = event.clientY;
+        previous.time = event.timeStamp;
+        setStretch(Math.min(1, speed));
+        window.clearTimeout(settle.current);
+        settle.current = window.setTimeout(() => setStretch(0), 65);
         setPosition(next);
         onPreview(next === null ? null : Math.round(next));
       }}
@@ -84,30 +132,34 @@ export default function NavBar({ active, onPreview }: {
         if (destination !== null) navigate(destination);
       }}>
       {active >= 0 && <span aria-hidden="true" className={styles.selection}
-        style={{ transform: `translateY(${lens * 100}%)`, '--light': `${18 + lens * 31}%` } as CSSProperties} />}
-      {pages.map(({ href, label, icon }, index) => (
-        <Link key={href} href={href} title={position === null ? label : undefined} aria-label={label}
-          aria-current={active === index ? 'page' : undefined}
-          style={{ '--proximity': Math.max(0, 1 - Math.abs(lens - index)) } as CSSProperties}
-          draggable={false}
-          onPointerDown={event => start(event, index)}
-          onClick={event => {
-            if (active < 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
-            event.preventDefault();
-            // Pointer capture sends the click back to the link where the slide began.
-            if (!moved.current || event.detail === 0) navigate(index);
-          }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
-        </Link>
-      ))}
+        style={{ translate: `0 ${lens * 100}%`, '--light': `${18 + lens * 31}%`, '--stretch': stretch } as CSSProperties} />}
+      {pages.map(({ href, label, outline, detail }, index) => {
+        const offset = lens - index;
+        const shape = position !== null && Math.abs(offset) < 1 && contours.current?.[index];
+        const distance = offset * (drag.current?.step ?? 0);
+        return (
+          <Link key={href} href={href} title={position === null ? label : undefined} aria-label={label}
+            aria-current={active === index ? 'page' : undefined}
+            data-filled={Math.round(lens) === index}
+            draggable={false}
+            onPointerDown={event => start(event, index)}
+            onClick={event => {
+              if (active < 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              // Pointer capture sends the click back to the link where the slide began.
+              if (!moved.current || event.detail === 0) navigate(index);
+            }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={shape ? refract(shape.outline, distance, stretch) : outline} />
+              <path className={styles.detail} d={shape ? refract(shape.detail, distance, stretch) : detail} />
+            </svg>
+          </Link>
+        );
+      })}
       <button type="button" onClick={toggleTheme} title={action} aria-label={action}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <mask id="crescent" stroke="none">
-            <rect width="24" height="24" fill="white" />
-            <circle className={styles.shadow} cx="17" cy="7" r="8" fill="black" />
-          </mask>
-          <circle className={styles.disc} cx="12" cy="12" r="9" fill="currentColor" stroke="none" mask="url(#crescent)" />
-          <path className={styles.rays} d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" />
+          <path className={styles.sunrise} d="M2 16H22M6 20H18M6 16A6 6 0 0 1 18 16M12 3V6M3.5 7L5.5 9M20.5 7L18.5 9" />
+          <path className={styles.moon} d="M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15ZM17 2V9M13.5 5.5H20.5" />
         </svg>
       </button>
     </nav>

@@ -1,5 +1,6 @@
 .rail {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   --step: clamp(46px, 6.5dvh, 58px);
   position: fixed;
   z-index: 50;
@@ -9,16 +10,17 @@
   padding: 3px;
   border-radius: 999px;
   border: 1px solid #ffffff42;
-  background: linear-gradient(135deg, #ffffff21, transparent 45%, #ffffff0a), #15222d75;
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
-  backdrop-filter: blur(16px) saturate(135%);
-  box-shadow: inset 0 1px 1px #ffffff57, inset 0 -1px 1px #ffffff1f, 0 6px 24px #10192029;
-  color: rgb(var(--color-papaya-whip));
+  background: #15222d63;
+  -webkit-backdrop-filter: blur(24px) saturate(115%);
+  backdrop-filter: blur(24px) saturate(115%);
+  box-shadow: inset 0 0 8px #ffffff1a, 0 6px 24px #10192029;
+  color: #fff9ee;
 }
 
 :global(html[data-theme='light']) .rail {
-  background-color: #fff8e97a;
+  background-color: #fff8e969;
   border-color: #ffffff85;
+  color: #1f3541;
 }
 
 .rail :is(a, button), .selection {
@@ -32,27 +34,47 @@
 .rail .selection {
   position: absolute;
   pointer-events: none;
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
+  transition: translate 260ms cubic-bezier(.2, .85, .25, 1.08), scale 180ms ease-out;
+}
+
+.selection::before, .selection::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  transition: transform 260ms cubic-bezier(.25, 1.4, .4, 1), opacity 140ms;
 }
 
 .selection::before {
-  content: '';
-  width: 40px;
-  height: 40px;
-  background-color: currentColor;
-  border-radius: 50%;
-  transition: transform 180ms ease-out, background-color 140ms, box-shadow 160ms;
+  background: #ffffff30;
+  -webkit-backdrop-filter: blur(14px) saturate(90%);
+  backdrop-filter: blur(14px) saturate(90%);
+  box-shadow: inset 0 0 0 1px #ffffff70, inset 0 0 9px #ffffff38, 0 2px 6px #08182326;
 }
 
-.rail[data-sliding='true'] .selection::before {
-  background-color: #ffffff19;
-  background-image: radial-gradient(ellipse 70% 42% at var(--light) 0%, #ffffff80, transparent),
-    radial-gradient(ellipse 65% 30% at calc(100% - var(--light)) 100%, #ffffff52, transparent);
-  box-shadow: inset 0 1px 1px #ffffffcf, inset 0 -1px 1px #ffffff87,
-    inset 0 0 5px #ffffff4d, 0 3px 9px #0b192445, 0 0 15px #fff5dc28;
-  transform: scale(1.19);
-  -webkit-backdrop-filter: saturate(170%) brightness(1.12);
-  backdrop-filter: saturate(170%) brightness(1.12);
+.selection::after {
+  opacity: 0;
+  background: radial-gradient(ellipse 65% 22% at var(--light) 0%, #fffc, transparent),
+    radial-gradient(ellipse 70% 25% at calc(100% - var(--light)) 100%, #fff9, transparent),
+    radial-gradient(closest-side, transparent 62%, #16212b24 83%, #ffffff50 96%, #fff9);
+  box-shadow: inset 0 1px 1px #ffffffe6, inset 0 -1px 1px #fffb,
+    0 1px 3px #08182355, 0 5px 12px #08182342;
+}
+
+.rail[data-sliding='true'] .selection::before { opacity: .08; }
+.rail[data-sliding='true'] .selection::after {
+  opacity: 1;
+  transform: scale(1.38);
+  -webkit-backdrop-filter: saturate(145%) contrast(1.1);
+  backdrop-filter: saturate(145%) contrast(1.1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail[data-sliding='true'] .selection {
+    scale: calc(1 - .08 * var(--stretch)) calc(1 + .12 * var(--stretch));
+    transition: scale 90ms ease-out;
+  }
 }
 
 .rail a {
@@ -61,30 +83,52 @@
   user-select: none;
 }
 
-.rail[data-sliding='true'] .selection { transition: none; }
 .rail[data-sliding='true'] a { cursor: grabbing; }
 .rail[data-sliding='true'] a svg {
-  transition: transform 80ms ease-out;
-  transform: scale(calc(1 + .22 * var(--proximity)));
-  filter: drop-shadow(0 1px 2px rgb(var(--color-raisin-black) / .65));
+  overflow: visible;
+  transition: fill-opacity 140ms ease-out, opacity 140ms;
+  filter: drop-shadow(0 1px 2px #08182338);
 }
 
-.rail[data-sliding='false'] [aria-current] {
-  color: rgb(var(--color-raisin-black));
+.rail a svg {
+  fill: currentColor;
+  fill-opacity: 0;
+}
+
+.rail [data-filled='true'] svg {
+  opacity: 1;
+  fill-opacity: 1;
+}
+
+.detail {
+  fill: none;
+  stroke: currentColor;
+  transition: stroke 180ms ease-out;
+}
+
+.rail [data-filled='true'] .detail {
+  stroke: #1f3541;
+}
+
+:global(html[data-theme='light']) .rail [data-filled='true'] .detail {
+  stroke: #fff9ee;
 }
 
 .rail svg {
   width: 22px;
   height: 22px;
+  opacity: .83;
+  filter: drop-shadow(0 1px 1px #08182330);
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 1.8;
   stroke-linejoin: round;
   stroke-linecap: round;
-  transition: transform 200ms, color 300ms;
+  transition: transform 200ms, opacity 180ms, fill-opacity 180ms;
 }
 
 .rail[data-sliding='false'] :is(a, button):hover svg {
+  opacity: 1;
   transform: scale(1.12);
 }
 
@@ -94,19 +138,20 @@
   top: 0;
   width: 18px;
   border-top: 1px solid currentColor;
-  opacity: 0.6;
+  opacity: .36;
 }
 
-.disc, .rays, .shadow {
+.sunrise, .moon {
   transform-origin: center;
-  transition: transform 420ms ease-in-out, opacity 300ms;
+  transition: transform 320ms ease-in-out, opacity 200ms;
 }
 
-:global(html[data-theme='dark']) .disc { transform: scale(0.55); }
-:global(html[data-theme='dark']) .shadow { transform: translate(9px, -9px); }
-:global(html[data-theme='light']) .rays { transform: rotate(45deg) scale(0.6); opacity: 0; }
+:global(html[data-theme='dark']) .moon,
+:global(html[data-theme='light']) .sunrise {
+  transform: translateY(4px) rotate(-25deg) scale(.6);
+  opacity: 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .rail *, .selection::before { transition: none !important; }
-  .rail[data-sliding='true'] a svg { transform: none; }
+  .rail *, .selection::before, .selection::after { transition: none !important; }
 }
