@@ -14,20 +14,20 @@ export default function Scenes({ children, projects }: { children: ReactNode; pr
   const visible = preview ?? active;
   const viewport = useRef<HTMLDivElement>(null);
   const marketTrack = useRef<HTMLDivElement>(null);
-  const ferryTrack = useRef<HTMLDivElement>(null);
+  const projectsTrack = useRef<HTMLDivElement>(null);
   const market = useRef<HTMLDivElement>(null);
-  const ferry = useRef<HTMLDivElement>(null);
+  const projectsPanel = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ x: number; y: number; last: number; time: number; speed: number; direction: number }>();
 
   function reset() {
     gesture.current = undefined;
     marketTrack.current?.removeAttribute('style');
-    ferryTrack.current?.removeAttribute('style');
+    projectsTrack.current?.removeAttribute('style');
   }
 
   function scrollToTop(index: number) {
     if (index === 1 && market.current) market.current.scrollTop = 0;
-    if (index === 2 && ferry.current) ferry.current.scrollTop = 0;
+    if (index === 2 && projectsPanel.current) projectsPanel.current.scrollTop = 0;
   }
 
   // Preview the destination without disturbing the current page's scroll.
@@ -52,7 +52,7 @@ export default function Scenes({ children, projects }: { children: ReactNode; pr
       if (!direction) return;
       drag.direction = direction;
       const touchesProjects = active === 2 || (active === 1 && direction > 0);
-      const track = touchesProjects ? ferryTrack.current : marketTrack.current;
+      const track = touchesProjects ? projectsTrack.current : marketTrack.current;
       if (!track) return;
       const distance = (drag.y - clientY) * direction;
       if (distance < 0 || Math.abs(clientX - drag.x) > Math.max(8, distance)) return reset();
@@ -72,12 +72,12 @@ export default function Scenes({ children, projects }: { children: ReactNode; pr
   function begin(event: ReactTouchEvent) {
     if (event.touches.length !== 1 || window.visualViewport?.scale !== 1) return reset();
     // Only a fresh swipe out of a scroll boundary changes scenes.
-    const panel = active === 1 ? market.current : ferry.current;
+    const panel = active === 1 ? market.current : projectsPanel.current;
     const back = active > 0 && panel && panel.scrollTop <= 0;
     const next = active === 0 || (active === 1 && panel && panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1);
     if (!back && !next) return reset();
     if (active !== 1 && market.current) market.current.scrollTop = 0;
-    if (active !== 2 && ferry.current) ferry.current.scrollTop = 0;
+    if (active !== 2 && projectsPanel.current) projectsPanel.current.scrollTop = 0;
     const { clientX: x, clientY: y } = event.touches[0];
     gesture.current = { x, y, last: y, time: event.timeStamp, speed: 0, direction: back ? (next ? 0 : -1) : 1 };
   }
@@ -114,8 +114,8 @@ export default function Scenes({ children, projects }: { children: ReactNode; pr
             <About active={active === 1 || preview === 1} />
           </div>
         </div>
-        <div ref={ferryTrack} className={styles.track} data-visible={visible === 2} {...{ inert: active !== 2 }}>
-          <div ref={ferry} className={styles.panel}>{projects}</div>
+        <div ref={projectsTrack} className={styles.track} data-visible={visible === 2} {...{ inert: active !== 2 }}>
+          <div ref={projectsPanel} className={styles.panel}>{projects}</div>
         </div>
       </div>
     </>

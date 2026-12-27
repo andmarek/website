@@ -47,7 +47,7 @@ const projects = [
 
 export default function Projects() {
   return (
-    <main id="projects" className={styles.sound}>
+    <main id="projects" className={styles.road}>
       <section aria-labelledby="projects-heading">
         <h1 id="projects-heading">projects</h1>
         <ul>
