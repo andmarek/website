@@ -45,6 +45,23 @@
   opacity: var(--blend);
 }
 
+@media (max-aspect-ratio: 6/5), (max-width: 760px) {
+  .panel {
+    --dock-space: calc(6rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: var(--dock-space);
+  }
+
+  .panel > main::after {
+    content: '';
+    display: block;
+    position: sticky;
+    bottom: 0;
+    height: var(--dock-space);
+    margin-top: calc(-1 * var(--dock-space));
+    background: linear-gradient(transparent, rgb(var(--shade)) 26px);
+  }
+}
+
 /* Let the existing reflections drift as the market gradually comes into focus. */
 :global(html[data-theme='dark']) .skyline {
   transform-origin: 28% 70%;

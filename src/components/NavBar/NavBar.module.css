@@ -33,6 +33,7 @@
 
 .rail .selection {
   position: absolute;
+  translate: 0 var(--offset);
   pointer-events: none;
   transition: translate 260ms cubic-bezier(.2, .85, .25, 1.08), scale 180ms ease-out;
 }
@@ -139,6 +140,28 @@
   width: 18px;
   border-top: 1px solid currentColor;
   opacity: .36;
+}
+
+@media (max-aspect-ratio: 6/5), (max-width: 760px) {
+  .rail {
+    display: flex;
+    inset: auto auto calc(16px + env(safe-area-inset-bottom)) 50%;
+    transform: translateX(-50%);
+  }
+
+  .rail :is(a, button), .rail .selection {
+    width: clamp(52px, 15vw, 64px);
+    height: 46px;
+  }
+
+  .rail .selection { translate: var(--offset) 0; }
+  .rail button::before { top: auto; left: 0; rotate: 90deg; translate: -50% 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .rail[data-sliding='true'] .selection {
+      scale: calc(1 + .12 * var(--stretch)) calc(1 - .08 * var(--stretch));
+    }
+  }
 }
 
 .sunrise, .moon {

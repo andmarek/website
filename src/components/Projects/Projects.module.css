@@ -59,6 +59,10 @@
     background: linear-gradient(transparent 64%, rgb(var(--shade)) 99%),
       var(--photo) center 40% / cover no-repeat;
   }
-  .road section { width: min(94vw - 4.5rem, 35rem); padding-top: min(35svh, 63vw); }
+  .road section {
+    width: min(88vw, 35rem);
+    margin-inline: auto;
+    padding-block: min(35svh, 63vw) calc(6rem + env(safe-area-inset-bottom));
+  }
   .road small { font-size: .69rem; text-wrap: balance; }
 }

@@ -167,9 +167,14 @@
 }
 
 @media (max-aspect-ratio: 6/5), (max-width: 760px) {
+  .playlist { padding-bottom: var(--dock-space); }
+}
+
+@media (max-width: 760px) {
   .about {
+    --photo-height: clamp(48vw, 59svh, 112vw);
     --photo: url('/andrew-racing.webp') center top;
-    --portrait: url('/andrew-cat.webp') center 38%;
+    --portrait: url('/andrew-cat.webp') center 30%;
   }
 
   :global(html[data-theme='light']) .about {
@@ -179,26 +184,32 @@
   .photos {
     position: absolute;
     width: 100%;
-    height: min(59svh, 112vw);
+    height: var(--photo-height);
     margin: 0;
   }
 
   .photos::after {
-    background: linear-gradient(transparent 37%, rgb(var(--shade) / .84) 69%, rgb(var(--shade)) 98%),
+    /* Finish the fade within the heading and its margins, before the trail can overlap. */
+    background: linear-gradient(transparent 37%, rgb(var(--shade) / .84) 69%,
+        rgb(var(--shade)) min(98%, 66% + 5rem)),
       linear-gradient(var(--tint), var(--tint));
   }
 
-  .bio, .playlist { width: min(94vw - 4.5rem, 35rem); }
-  .bio { padding: min(39svh, 74vw) 0 .75rem; font-size: 1.125rem; }
+  .bio, .playlist {
+    margin-inline: auto;
+    width: min(88vw, 35rem);
+  }
+  .bio { padding: calc(var(--photo-height) * .66) 0 .75rem; font-size: 1.125rem; }
   .trail { --scene: url('/andrew-roslyn-wide.webp') center 88%; }
   .marathon { --scene: url('/andrew-tokyo.webp') center top; }
   .mirrors { --scene: url('/andrew-mirrors.webp') center 58%; }
 
   .trail, .marathon, .mirrors {
     width: 100vw;
-    height: min(65vw, 20rem);
-    margin: 1rem 0 0 -6vw;
-    background: linear-gradient(rgb(var(--shade)), transparent 32%, transparent 74%, rgb(var(--shade))),
+    height: 65vw;
+    margin: 1rem 0 0 calc(50% - 50vw);
+    background: linear-gradient(rgb(var(--shade)) 2%, rgb(var(--shade) / .9) 8%,
+        transparent 32%, transparent 77%, rgb(var(--shade) / .9) 94%, rgb(var(--shade)) 98%),
       linear-gradient(var(--tint), var(--tint)), var(--scene) / cover no-repeat;
   }
   .playlist { font-size: 1.05rem; padding-top: 1.5rem; border-top: 0; }

@@ -61,6 +61,24 @@
   font-size: clamp(1.05rem, 2vw, 1.35rem);
 }
 
+@media (max-aspect-ratio: 6/5), (max-width: 760px) {
+  .profiles {
+    bottom: calc(100lvh - 100svh + max(25svh - 22px, 88px + env(safe-area-inset-bottom)));
+    font-size: clamp(1.1rem, 5.5vw, 1.1875rem);
+    font-weight: 550;
+    isolation: isolate;
+  }
+
+  .profiles::before {
+    content: '';
+    position: absolute;
+    inset: -3rem 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse min(75vw, 25rem) 50%, rgb(var(--wash) / .3) 30%, transparent);
+  }
+}
+
 .profiles a {
   display: grid;
   place-items: center;

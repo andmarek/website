@@ -108,22 +108,36 @@ export default function About({ active }: { active: boolean }) {
       <section className={styles.bio} aria-labelledby="about-heading">
         <h1 id="about-heading">about</h1>
         <p>
-          I’m Andrew. I’m from Chicago, spent a few years in Iowa, and now call Seattle home.
+          Hey! I’m Andrew, a software engineer living in Seattle, Washington. I’m originally from
+          Chicago and made my way out west by way of Iowa, where I studied software engineering at
+          Iowa State University (go Cyclones!).
         </p>
         <div className={styles.trail} aria-hidden="true" />
         <p>
-          I studied software engineering at Iowa State University. These days I work at Optum,
-          where I build analytics tools for healthcare support engineers.
+          I currently work at Optum, where I build analytics tools that bring transparency to
+          billions of healthcare transactions across the United States. I got my start at Principal
+          Financial, where I met some really great people and learned the ropes of building software
+          as part of a team.
         </p>
         <div className={styles.marathon} aria-hidden="true" />
         <p>
-          I love distance running, both racing and following the sport. I’ve run everything from
-          the trails in Roslyn to the Tokyo Marathon. You can follow my training on{' '}
-          <a href="https://www.strava.com/athletes/16371872">Strava</a>.
+          Outside of work, a lot of my life revolves around endurance sports. I’ve been running
+          since middle school, and somewhere along the way it became something I can’t really
+          imagine living without. I still love to race and am usually{' '}
+          <a href="https://www.strava.com/athletes/16371872">training</a> for something between
+          the mile and the marathon. I also dabble in cycling and lifting weights when I can find
+          the time.
+        </p>
+        <p>
+          One of my favorite things about living in Seattle is the running community. Shortly after
+          moving here, I joined the <a href="https://seattlerunclub.com/">Capitol Hill Running Club</a>,
+          and it’s been a big part of what’s made Seattle feel like home. If you’re ever in the area,
+          come run with us!
         </p>
         <div className={styles.mirrors} aria-hidden="true" />
         <p>
-          I love listening to music. Here are ten songs I’ve had on repeat lately.
+          I’m also a big fan of music and love catching live shows. If you’re curious what I’ve been
+          listening to lately, here are ten songs currently in my rotation.
         </p>
       </section>
       <section className={styles.playlist} aria-labelledby="playlist-heading">
